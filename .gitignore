@@ -1,0 +1,8 @@
+.env
+.env.local
+*.local
+client/node_modules/
+client/dist/
+server/target/
+.m2/
+.npm-cache/

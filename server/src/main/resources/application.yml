@@ -1,0 +1,63 @@
+spring:
+  application:
+    name: event-photo-sharing-server
+  mvc:
+    async:
+      request-timeout: ${PHOTO_ZIP_TIMEOUT:30m}
+  servlet:
+    multipart:
+      max-file-size: ${PHOTO_MAX_FILE_SIZE:8MB}
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      "[mail.smtp.auth]": true
+      "[mail.smtp.starttls.enable]": true
+      "[mail.smtp.starttls.required]": true
+      "[mail.smtp.ssl.checkserveridentity]": true
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 10000
+      "[mail.smtp.writetimeout]": 10000
+  datasource:
+    url: ${DATABASE_URL}
+    username: ${DATABASE_USERNAME}
+    password: ${DATABASE_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+server:
+  port: ${SERVER_PORT:${PORT:8080}}
+  forward-headers-strategy: none
+app:
+  public-url: ${PUBLIC_APP_URL:}
+  jwt:
+    secret: ${JWT_SECRET:}
+    expiry-seconds: ${JWT_EXPIRY_SECONDS:3600}
+  client-origin: ${CLIENT_ORIGIN:http://localhost:5173}
+  trusted-proxy-regex: ${TRUSTED_PROXY_REGEX:}
+  abuse:
+    login-ip-limit: ${LOGIN_IP_RATE_LIMIT:10}
+    login-email-limit: ${LOGIN_EMAIL_RATE_LIMIT:10}
+    login-window: ${LOGIN_RATE_WINDOW:5m}
+    registration-limit: ${GUEST_REGISTRATION_RATE_LIMIT:60}
+    registration-window: ${GUEST_REGISTRATION_RATE_WINDOW:10m}
+    upload-limit: ${PHOTO_UPLOAD_RATE_LIMIT:30}
+    upload-window: ${PHOTO_UPLOAD_RATE_WINDOW:1m}
+    event-guest-cap: ${EVENT_GUEST_CAP:1000}
+    event-photo-cap: ${EVENT_PHOTO_CAP:3000}
+  photo:
+    storage: ${PHOTO_STORAGE:stub}
+    cloudinary:
+      cloud-name: ${CLOUDINARY_CLOUD_NAME:}
+      api-key: ${CLOUDINARY_API_KEY:}
+      api-secret: ${CLOUDINARY_API_SECRET:}
+  super-admin:
+    email: ${SUPER_ADMIN_EMAIL:}
+    password: ${SUPER_ADMIN_PASSWORD:}

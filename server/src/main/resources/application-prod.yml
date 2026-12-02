@@ -1,0 +1,17 @@
+server:
+  error:
+    include-exception: false
+    include-message: never
+    include-binding-errors: never
+    include-stacktrace: never
+    whitelabel:
+      enabled: false
+spring:
+  datasource:
+    url: ${DATABASE_URL:}
+    username: ${DATABASE_USERNAME:}
+    password: ${DATABASE_PASSWORD:}
+app:
+  client-origin: ${CLIENT_ORIGIN:}
+  photo:
+    storage: ${PHOTO_STORAGE:cloudinary}
