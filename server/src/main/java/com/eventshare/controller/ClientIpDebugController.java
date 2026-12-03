@@ -9,7 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-// Temporary Render ingress diagnostic. Remove after TRUSTED_PROXY_REGEX is verified.
+// Temporary Render ingress diagnostic. Remove after TRUSTED_PROXY_CIDRS is verified.
 @RestController
 public class ClientIpDebugController {
     private final ClientIp clientIp;

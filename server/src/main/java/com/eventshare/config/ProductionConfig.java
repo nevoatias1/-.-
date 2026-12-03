@@ -29,7 +29,7 @@ public class ProductionConfig {
                 require(env, missing, "app.photo.cloudinary.api-secret", "CLOUDINARY_API_SECRET");
             }
             if (env.getProperty("RENDER", Boolean.class, false)) {
-                require(env, missing, "app.trusted-proxy-regex", "TRUSTED_PROXY_REGEX");
+                require(env, missing, "app.trusted-proxy-cidrs", "TRUSTED_PROXY_CIDRS");
             }
             if (!missing.isEmpty()) {
                 throw new IllegalStateException("Missing production settings: " + String.join(", ", missing));

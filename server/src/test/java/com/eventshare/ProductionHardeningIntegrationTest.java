@@ -56,7 +56,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "app.public-url=https://client.example.test",
         "app.photo.storage=stub",
         "RENDER=true",
-        "app.trusted-proxy-regex=10[.]0[.]0[.][12]",
+        "app.trusted-proxy-cidrs=::1/128,10.0.0.0/8,172.64.0.0/13",
         "app.abuse.login-ip-limit=2",
         "app.abuse.login-email-limit=2",
         "app.abuse.registration-limit=6",
@@ -87,12 +87,15 @@ class ProductionHardeningIntegrationTest {
 
     @Test
     void rateLimitsLoginByIpAndNormalizedEmailSeparately() throws Exception {
-        login("10.0.0.1", "203.0.113.50, 192.0.2.10", "owner@example.test", "owner-password")
+        String sidecar = "0:0:0:0:0:0:0:1";
+        login(sidecar, "212.29.210.228, 172.68.192.235, 10.31.51.227", "owner@example.test", "owner-password")
                 .andExpect(status().isOk());
-        login("10.0.0.1", "203.0.113.51, 192.0.2.10, 10.0.0.2", "other@example.test", "wrong")
+        login(sidecar, "212.29.210.228, 172.70.242.3, 10.31.51.227", "other@example.test", "wrong")
                 .andExpect(status().isUnauthorized());
-        login("10.0.0.1", "203.0.113.52, 192.0.2.10", "third@example.test", "wrong")
+        login(sidecar, "1.2.3.4, 212.29.210.228, 172.70.242.3, 10.31.51.227", "third@example.test", "wrong")
                 .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.message").value("too many login attempts; try again later"));
+        login(sidecar, "192.0.2.10, 172.70.242.3, 10.31.51.227", "third@example.test", "wrong")
+                .andExpect(status().isUnauthorized());
 
         login("192.0.2.11", "192.0.2.12", "  OWNER@EXAMPLE.TEST ", "wrong").andExpect(status().isUnauthorized());
         login("192.0.2.13", "192.0.2.12", "owner@example.test", "wrong").andExpect(status().isTooManyRequests());

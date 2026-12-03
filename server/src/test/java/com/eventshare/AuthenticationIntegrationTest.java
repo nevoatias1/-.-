@@ -33,7 +33,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "app.super-admin.email=owner@example.test",
         "app.super-admin.password=owner-password",
         "app.client-origin=http://localhost:5173",
-        "app.trusted-proxy-regex=10[.]0[.]0[.]1",
+        "app.trusted-proxy-cidrs=10.0.0.1/32",
         "app.abuse.login-ip-limit=100",
         "app.abuse.login-email-limit=100"
 })

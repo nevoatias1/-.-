@@ -28,7 +28,7 @@ app:
     secret: ${JWT_SECRET:}
     expiry-seconds: ${JWT_EXPIRY_SECONDS:3600}
   client-origin: ${CLIENT_ORIGIN:http://localhost:5173}
-  trusted-proxy-regex: ${TRUSTED_PROXY_REGEX:}
+  trusted-proxy-cidrs: ${TRUSTED_PROXY_CIDRS:}
   abuse:
     login-ip-limit: ${LOGIN_IP_RATE_LIMIT:10}
     login-email-limit: ${LOGIN_EMAIL_RATE_LIMIT:10}

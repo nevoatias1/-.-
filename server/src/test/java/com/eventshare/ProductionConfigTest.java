@@ -18,7 +18,7 @@ class ProductionConfigTest {
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessageContainingAll("DATABASE_URL", "DATABASE_USERNAME", "DATABASE_PASSWORD",
                                 "JWT_SECRET", "CLIENT_ORIGIN", "PUBLIC_APP_URL", "CLOUDINARY_CLOUD_NAME",
-                                "CLOUDINARY_API_SECRET", "TRUSTED_PROXY_REGEX")
+                                "CLOUDINARY_API_SECRET", "TRUSTED_PROXY_CIDRS")
                         .hasMessageNotContaining("private-test-key"));
     }
 }
