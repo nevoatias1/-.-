@@ -41,7 +41,7 @@ If the service already exists, update it through the Blueprint or go to **Enviro
 
 This list covers the loopback sidecar, the Render internal load balancer hop observed in `10.0.0.0/8`, and Cloudflare's published [IPv4](https://www.cloudflare.com/ips-v4) and [IPv6](https://www.cloudflare.com/ips-v6) ranges. Keep the Cloudflare entries current. Use the private range only where the app port is reached through the trusted ingress and direct/private callers from that range cannot connect. Narrow the range if the deployment topology differs.
 
-The app only reads `X-Forwarded-For` if the socket peer matches a trusted CIDR. It then walks right to left and stops at the first untrusted IP. Caller-supplied entries to the left have no effect. After deploying, call `GET /api/admin/debug/client-ip` with a SUPER_ADMIN bearer token from two networks and confirm that `resolvedClientIp` follows the client rather than the shared proxy. Remove the temporary diagnostic after this round. [Render's forwarded header guidance](https://render.com/articles/how-to-proxy-analytics-through-your-own-domain)
+The app only reads `X-Forwarded-For` if the socket peer matches a trusted CIDR. It then walks right to left and stops at the first untrusted IP. Caller-supplied entries to the left have no effect. The proxy chain was verified on Render: `resolvedClientIp` correctly returns the real client IP, so the temporary diagnostic endpoint has been removed. [Render's forwarded header guidance](https://render.com/articles/how-to-proxy-analytics-through-your-own-domain)
 
 ## Local image verification
 

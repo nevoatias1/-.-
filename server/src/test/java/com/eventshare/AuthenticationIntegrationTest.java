@@ -43,7 +43,6 @@ class AuthenticationIntegrationTest {
     private static final String HOST_PASSWORD = "host-password";
     private static final String INVALID = "{\"message\":\"invalid credentials\"}";
     private static final String UNAUTHORIZED = "{\"message\":\"authentication required\"}";
-    private static final String CLIENT_IP_DEBUG = "/api/admin/debug/client-ip";
 
     @Container
     @ServiceConnection
@@ -126,36 +125,6 @@ class AuthenticationIntegrationTest {
                 .andExpect(status().isForbidden()).andExpect(content().json("{\"message\":\"access denied\"}"));
         createHost(host, "denied@example.test", HOST_PASSWORD).andExpect(status().isForbidden());
         setEnabled(host, host.path("user").path("id").asText(), false).andExpect(status().isForbidden());
-    }
-
-    @Test
-    void clientIpDebugRequiresSuperAdmin() throws Exception {
-        mvc.perform(get(CLIENT_IP_DEBUG)).andExpect(status().isUnauthorized())
-                .andExpect(content().json(UNAUTHORIZED));
-
-        JsonNode admin = authenticated(ADMIN_EMAIL, ADMIN_PASSWORD);
-        String email = "debug-permissions@example.test";
-        createHost(admin, email, HOST_PASSWORD).andExpect(status().isCreated());
-        JsonNode host = authenticated(email, HOST_PASSWORD);
-        mvc.perform(get(CLIENT_IP_DEBUG).header(HttpHeaders.AUTHORIZATION, bearer(host)))
-                .andExpect(status().isForbidden()).andExpect(content().json("{\"message\":\"access denied\"}"));
-    }
-
-    @Test
-    void superAdminCanInspectSocketPeerAndForwardedHeaderValues() throws Exception {
-        JsonNode admin = authenticated(ADMIN_EMAIL, ADMIN_PASSWORD);
-        mvc.perform(get(CLIENT_IP_DEBUG).header(HttpHeaders.AUTHORIZATION, bearer(admin))
-                        .header("X-Forwarded-For", "203.0.113.5, 203.0.113.6", "192.0.2.10")
-                        .with(request -> {
-                            request.setRemoteAddr("10.0.0.1");
-                            return request;
-                        }))
-                .andExpect(status().isOk())
-                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
-                .andExpect(content().json("""
-                        {"remoteAddr":"10.0.0.1","xForwardedFor":["203.0.113.5, 203.0.113.6","192.0.2.10"],
-                         "resolvedClientIp":"192.0.2.10"}
-                        """));
     }
 
     @Test

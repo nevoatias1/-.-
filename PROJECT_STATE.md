@@ -1,4 +1,12 @@
-# Project state — Phase 6B
+# Project state — Phase 6B checkpoint (4 December 2026)
+
+## Current production checkpoint
+
+- Production runs as a Docker web service on Render (free plan for now), with Neon PostgreSQL 18 in `eu-central-1`, Cloudinary photo storage, and Gmail SMTP for album email.
+- The Render free plan blocks SMTP ports and spins the service down after 15 minutes idle. Upgrade to a paid Render instance before the test event in early March 2027 and the wedding on 31 March 2027.
+- Render proxy trust is verified through `TRUSTED_PROXY_CIDRS`: the `::1` sidecar, then a `10.x` Render hop, then Cloudflare. `resolvedClientIp` returns the real client IP. The temporary `GET /api/admin/debug/client-ip` diagnostic has been removed.
+- Local development uses Docker PostgreSQL only. Production database credentials exist only in Render and are not stored in the repository or local `.env` files.
+- Next: Phase 7 design and polish, the test event, and pre-wedding preparation. Raise the guest registration rate limit for shared venue Wi-Fi before the event.
 
 ## Exists now
 
@@ -195,9 +203,9 @@ All routes under `/api/events/{id}` require an authenticated event owner or supe
 - Local verification on 3 December 2026: the Docker build succeeded and the image ran as UID 10001 on the supplied port with a fresh PostgreSQL 17 database. Public health, SPA refreshes, login and token authentication, rejection of foreign origins, asset caching and uncached index responses all passed. Missing API and static paths returned 404. The smoke test used the expected HTTPS Origin header at the container's HTTP boundary, matching the TLS-terminating proxy layout.
 - The server regression suite passed all 44 tests with PostgreSQL in Testcontainers.
 - Render ingress observations showed a loopback socket peer followed by a Render load balancer and a varying Cloudflare edge. The Blueprint supplies CIDRs for those hops, including Cloudflare's published ranges. For an existing service, replace `TRUSTED_PROXY_REGEX` with the value for `TRUSTED_PROXY_CIDRS` in [DEPLOY.md](DEPLOY.md).
-- Temporary Render diagnostic: `GET /api/admin/debug/client-ip` requires a SUPER_ADMIN bearer token and returns `remoteAddr`, raw `xForwardedFor` header values, and `resolvedClientIp`. Keep it for a final verification round from two networks after deploying CIDR trust, then remove it.
-- CIDR verification: Maven clean package passed all 59 tests. Both observed Render chains resolved to the same client, spoofed left entries had no effect, untrusted peers ignored forwarding headers, and clients sharing an edge used separate IP rate limit buckets.
-- Verification on 4 December 2026: Maven clean package passed all 47 tests. Flyway applied V1–V3 on local PostgreSQL 18.7 without a version warning. SMTP tests confirmed trimming, STARTTLS settings, and redaction of a simulated 535 error. Diagnostic tests confirmed SUPER_ADMIN access, HOST 403, and anonymous 401. No live Gmail, Neon, or Render requests were made.
+- Render proxy trust was verified from two networks: both observed chains resolved to the same client, spoofed left entries had no effect, untrusted peers ignored forwarding headers, and clients sharing an edge used separate IP rate limit buckets. The temporary client-IP diagnostic endpoint and its endpoint tests have since been removed.
+- Verification on 4 December 2026: Maven clean package passed all 47 tests. Flyway applied V1–V3 on local PostgreSQL 18.7 without a version warning. SMTP tests confirmed trimming, STARTTLS settings, and redaction of a simulated 535 error. Diagnostic endpoint tests confirmed SUPER_ADMIN access, HOST 403, and anonymous 401. No live Gmail, Neon, or Render requests were made.
+- Current task verification on 4 December 2026: Maven `clean verify` passed all 57 tests with PostgreSQL 17 and 18 through Testcontainers; the client production build passed.
 
 ## Data model
 
@@ -210,7 +218,7 @@ Indexes cover user role, event owner/status, guest event, and photo event/time a
 
 ## Next step
 
-Create the database and web service using DEPLOY.md. Confirm the trusted ingress hops before production traffic.
+Phase 7 design and polish, then prepare and run the test event. Before the test event and wedding, upgrade the Render web service to a paid instance and raise the guest registration rate limit for shared venue Wi-Fi.
 
 ## Verification attempt — 27 November 2026
 
