@@ -1,4 +1,4 @@
-# Project state — Phase 6A
+# Project state — Phase 6A-FIX
 
 ## Exists now
 
@@ -77,11 +77,11 @@
 | `GET /photos` | Public for open and closed events. Returns `items`, `page`, `size`, and `hasNext`. Item fields are `id`, `url`, `guestName`, and `createdAt`. |
 
 - Guest registration and profile lookup work in any event status. Tokens are generated on the server, stored as `deviceToken`, and checked against the event ID. Invalid or missing tokens return 401.
-- An upload must target an open event. A quota or event-state conflict returns 409. Deleted photos do not count against the guest quota, but count toward the total event storage cap. Uploads take the event write lock and then the guest row lock before counting and hold them through commit. Under READ COMMITTED, waiting requests count previous commits.
+- An upload must target an open event when admitted. A quota or event-state conflict returns 409. Pending uploads reserve both guest quota and event capacity. Deleted photos do not count against the guest quota, but count toward the event cap because their files remain stored.
 - JPEG, PNG, and WebP are recognized by their byte signatures. `PHOTO_MAX_FILE_SIZE` defaults to 8 MB, and the multipart request cap adds 64 KB for framing. Unsupported file signatures return 415 and oversized files return 413.
 - `PHOTO_STORAGE=stub` returns placeholder URLs. Phase 5A adds temporary storage for ZIP downloads. `PHOTO_STORAGE=cloudinary` requires `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET`. Cloudinary uses folders of the form `events/{eventId}`. See [Cloudinary's Java SDK documentation](https://cloudinary.com/documentation/java_image_and_video_upload).
-- If the database transaction rolls back after storage succeeds, the service deletes the asset. If deletion fails or the commit outcome is unknown, the service logs the storage ID for reconciliation. PostgreSQL and Cloudinary do not share an atomic transaction.
-- Gallery pagination is zero based, defaults to 20 items, and supports up to 100 per page. It excludes deleted photos and sorts by creation time descending, then ID descending. Draft galleries return 409; unknown slugs return 404.
+- If finalization fails after storage succeeds, the service clears the reservation and removes the stored asset after confirming no READY row references it. If the database outcome cannot be determined or asset deletion fails, the service logs the storage ID for reconciliation.
+- Gallery pagination is zero based, defaults to 20 items, and supports up to 100 per page. It shows only READY, non-deleted photos and sorts by creation time descending, then ID descending. Draft galleries return 409; unknown slugs return 404.
 
 ### Phase 4A verification
 
@@ -160,7 +160,7 @@ All routes under `/api/events/{id}` require an authenticated event owner or supe
 | Stored photos per event, including soft-deleted photos | `EVENT_PHOTO_CAP` | 3000 |
 
 - Rate limiters use per-key fixed windows and bounded in-memory counters. They reset on restart and return 429 with a JSON `message`. Login counts successful and failed attempts. The guest registration threshold can be raised for a venue where more than 60 guests share an IP and join within ten minutes.
-- Event cap conflicts return 409. A PostgreSQL event row lock keeps the count and insert atomic under concurrent requests. For a given event, an upload holds this lock through its storage write and commit, so other uploads and registrations for that event may wait. The per-guest quota still counts active photos only.
+- Event cap conflicts return 409. A PostgreSQL event row lock makes counting and inserting a reservation atomic. The lock is released before writing to storage.
 - The app ignores forwarded headers from untrusted TCP peers. When the peer matches `TRUSTED_PROXY_REGEX`, the app walks `X-Forwarded-For` from right to left and uses the first address outside the trusted proxy set. A spoofed entry to its left has no effect. On Render, set the regex to verified ingress proxy addresses, including any trusted hops that appear on the right of the chain. Render documents appending the visitor address. Verify the trusted hop values on the deployed service and keep direct or private callers out of that trust set. See [Render's forwarded header guidance](https://render.com/articles/how-to-proxy-analytics-through-your-own-domain).
 
 ### Production profile and privacy
@@ -175,12 +175,21 @@ All routes under `/api/events/{id}` require an authenticated event owner or supe
 - V1 and the existing Hibernate database produced identical schema-only `pg_dump` output, ignoring the dump's per-run security token.
 - A live Cloudinary smoke check uploaded a synthetic GPS-tagged JPEG directly through the packaged storage adapter. The downloaded original decoded successfully and contained no EXIF. Cloudinary confirmed test asset deletion. No existing photos were changed.
 
+## Phase 6A-FIX upload concurrency
+
+- Flyway V3 backfills existing photos as READY. A PENDING row has no storage ID or URL. The database requires both for READY rows and indexes PENDING rows by creation time for cleanup.
+- A short READ COMMITTED transaction locks the event, checks OPEN status and both limits, and commits a PENDING photo. Storage then runs outside the transaction. A second transaction changes that row to READY and records the storage ID and URL. An upload admitted before closing can finish after the event closes.
+- Storage errors release the reservation. A scheduled job runs every minute and removes reservations older than ten minutes. If storage finishes after cleanup, the server deletes the late asset and returns 409. A crash after the provider creates the asset and before finalization can still leave an orphaned provider asset. Cleanup releases the quota in that case.
+- The gallery, host list and moderation, ZIP, and photo statistics use only READY rows. Album email sends a gallery link, so readers see the same READY-only view. Guest quota counts PENDING rows, while the guest's uploaded count is READY only.
+- Verification on 2 December 2026: the Maven package build passed all 44 tests with PostgreSQL 17 through Testcontainers. Twenty guests uploading to one event with a 500 ms stub storage delay completed in 797 ms, and storage had no active database transaction. The existing 20-request, 15-slot quota test and the concurrent event cap test passed.
+- Additional checks verified quota recovery after storage failure, READY-only reads during an active reservation, stale reservation cleanup, and deletion of an asset that finishes after expiry. A disposable PostgreSQL upgrade test confirmed V3 converted an existing V2 photo to READY and preserved its ID, URL, storage ID, and deletion flag.
+
 ## Data model
 
 - `users`: UUID primary key; unique email; password hash; `SUPER_ADMIN` or `HOST`; enabled flag; token version; creation timestamp.
 - `events`: UUID primary key; required owner foreign key to `users`; name; local event date; `DRAFT`/`OPEN`/`CLOSED`; unique 192-bit random URL-safe public slug; upload limit default 15; nullable opening/closing timestamps; creation timestamp.
 - `guests`: UUID primary key; event foreign key; name; nullable email; device token; creation timestamp; nullable album sent timestamp. `(event_id, device_token)` is unique.
-- `photos`: UUID primary key; event and guest foreign keys; storage ID; URL; creation timestamp; soft-delete flag default false.
+- `photos`: UUID primary key; event and guest foreign keys; PENDING or READY status; storage ID and URL required for READY; creation timestamp; soft-delete flag default false.
 
 Indexes cover user role, event owner/status, guest event, and photo event/time and guest. A database check requires a positive upload limit. Flyway manages the schema and JPA validates it.
 

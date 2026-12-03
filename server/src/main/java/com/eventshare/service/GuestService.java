@@ -1,5 +1,7 @@
 package com.eventshare.service;
 
+import static com.eventshare.model.PhotoStatus.READY;
+
 import com.eventshare.config.AbuseLimits;
 import com.eventshare.model.Event;
 import com.eventshare.model.Guest;
@@ -49,14 +51,15 @@ public class GuestService {
         return new Registration(token);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public GuestInfo me(String slug, String token) {
         requireToken(token);
         Event event = events.findByPublicSlug(slug).orElseThrow(GuestService::eventNotFound);
         Guest guest = guests.findByEventIdAndDeviceToken(event.getId(), token)
                 .orElseThrow(GuestService::invalidToken);
-        long uploaded = photos.countByEventIdAndGuestIdAndDeletedFalse(event.getId(), guest.getId());
-        return new GuestInfo(guest.getName(), uploaded, Math.max(0, event.getUploadLimitPerGuest() - uploaded));
+        long uploaded = photos.countByEventIdAndGuestIdAndStatusAndDeletedFalse(event.getId(), guest.getId(), READY);
+        long reserved = photos.countByEventIdAndGuestIdAndDeletedFalse(event.getId(), guest.getId());
+        return new GuestInfo(guest.getName(), uploaded, Math.max(0, event.getUploadLimitPerGuest() - reserved));
     }
 
     static void requireToken(String token) {

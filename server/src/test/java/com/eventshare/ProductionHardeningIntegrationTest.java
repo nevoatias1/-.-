@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.eventshare.model.Event;
 import com.eventshare.model.EventStatus;
+import com.eventshare.model.PhotoStatus;
 import com.eventshare.model.Role;
 import com.eventshare.repository.EventRepository;
 import com.eventshare.repository.GuestRepository;
@@ -80,7 +81,7 @@ class ProductionHardeningIntegrationTest {
 
     @Test
     void flywayMigratesEmptyDatabaseAndHibernateValidates() {
-        assertThat(flyway.info().applied()).extracting(info -> info.getVersion().getVersion()).containsExactly("1", "2");
+        assertThat(flyway.info().applied()).extracting(info -> info.getVersion().getVersion()).containsExactly("1", "2", "3");
         assertThat(users.findByEmail("owner@example.test").orElseThrow().getTokenVersion()).isZero();
     }
 
@@ -140,7 +141,7 @@ class ProductionHardeningIntegrationTest {
         assertThat(concurrent(() -> upload(event, first).andReturn().getResponse().getStatus(),
                 () -> upload(event, second).andReturn().getResponse().getStatus())).containsExactlyInAnyOrder(201, 409);
         assertThat(photos.countByEventId(event.getId())).isEqualTo(2);
-        assertThat(photos.countByEventIdAndDeletedFalse(event.getId())).isEqualTo(1);
+        assertThat(photos.countByEventIdAndStatusAndDeletedFalse(event.getId(), PhotoStatus.READY)).isEqualTo(1);
     }
 
     @Test

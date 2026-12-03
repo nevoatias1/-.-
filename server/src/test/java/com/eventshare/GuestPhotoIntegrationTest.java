@@ -1,9 +1,12 @@
 package com.eventshare;
 
+import static com.eventshare.model.PhotoStatus.READY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -22,22 +25,32 @@ import com.eventshare.repository.EventRepository;
 import com.eventshare.repository.GuestRepository;
 import com.eventshare.repository.PhotoRepository;
 import com.eventshare.repository.UserRepository;
+import com.eventshare.security.JwtService;
+import com.eventshare.service.EventPhotoArchive;
+import com.eventshare.service.PhotoUploadService;
 import com.eventshare.storage.StubPhotoStorageService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -51,6 +64,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -82,6 +96,9 @@ class GuestPhotoIntegrationTest {
     @Autowired GuestRepository guests;
     @Autowired PhotoRepository photos;
     @Autowired JdbcTemplate jdbc;
+    @Autowired JwtService jwt;
+    @Autowired EventPhotoArchive archive;
+    @Autowired PhotoUploadService uploadService;
     @MockitoSpyBean StubPhotoStorageService storage;
     @LocalServerPort int serverPort;
 
@@ -128,28 +145,101 @@ class GuestPhotoIntegrationTest {
     void twentyConcurrentUploadsStoreExactlyFifteen() throws Exception {
         Event event = event(EventStatus.OPEN, 15);
         String token = guest(event);
-        try (var pool = Executors.newFixedThreadPool(20)) {
-            var ready = new CountDownLatch(20);
-            var start = new CountDownLatch(1);
-            var responses = new ArrayList<Future<Integer>>();
-            for (int i = 0; i < 20; i++) {
-                responses.add(pool.submit(() -> {
-                    ready.countDown();
-                    if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("start timed out");
-                    return upload(event, token, JPEG).andReturn().getResponse().getStatus();
-                }));
-            }
-            boolean allReady = ready.await(10, TimeUnit.SECONDS);
-            start.countDown();
-            assertThat(allReady).isTrue();
-            var codes = new ArrayList<Integer>();
-            for (var response : responses) codes.add(response.get(30, TimeUnit.SECONDS));
-            assertThat(codes).hasSize(20).allMatch(code -> code == 201 || code == 409);
-            assertThat(codes.stream().filter(code -> code == 201).count()).isEqualTo(15);
-        }
+        var codes = uploadConcurrently(event, Collections.nCopies(20, token)).codes();
+        assertThat(codes).hasSize(20).allMatch(code -> code == 201 || code == 409);
+        assertThat(codes.stream().filter(code -> code == 201).count()).isEqualTo(15);
         UUID guestId = guests.findByEventIdAndDeviceToken(event.getId(), token).orElseThrow().getId();
         assertThat(photos.countByEventIdAndGuestIdAndDeletedFalse(event.getId(), guestId)).isEqualTo(15);
         verify(storage, times(15)).store(eq(event.getId()), any(), eq("jpg"));
+    }
+
+    @Test
+    void twentyDifferentGuestsWriteToSlowStorageInParallel() throws Exception {
+        Event event = event(EventStatus.OPEN, 1);
+        var tokens = new ArrayList<String>();
+        for (int i = 0; i < 20; i++) tokens.add(guest(event));
+        doAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            Thread.sleep(500);
+            return call.callRealMethod();
+        }).when(storage).store(eq(event.getId()), any(), eq("jpg"));
+
+        var batch = uploadConcurrently(event, tokens);
+        assertThat(batch.codes()).containsExactlyElementsOf(Collections.nCopies(20, 201));
+        assertThat(batch.elapsed()).isLessThan(Duration.ofSeconds(3));
+        System.out.printf("20 concurrent uploads with 500 ms storage delay: %d ms%n", batch.elapsed().toMillis());
+        assertThat(photos.countByEventIdAndStatusAndDeletedFalse(event.getId(), READY)).isEqualTo(20);
+    }
+
+    @Test
+    void storageFailureReturnsTheQuotaSlot() throws Exception {
+        Event event = event(EventStatus.OPEN, 1);
+        String token = guest(event);
+        doThrow(new IOException("test storage failure")).doCallRealMethod()
+                .when(storage).store(eq(event.getId()), any(), eq("jpg"));
+
+        upload(event, token, JPEG).andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.message").value("photo storage failed"));
+        assertThat(photos.countByEventId(event.getId())).isZero();
+        mvc.perform(get(path(event) + "/guests/me").header(TOKEN_HEADER, token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.remaining").value(1));
+        upload(event, token, JPEG).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.remaining").value(0));
+    }
+
+    @Test
+    void pendingUploadIsHiddenAndExpiredReservationReleasesQuota() throws Exception {
+        Event event = event(EventStatus.OPEN, 1);
+        upload(event, guest(event), JPEG).andExpect(status().isCreated());
+        String token = guest(event);
+        var inStorage = new CountDownLatch(1);
+        var resumeStorage = new CountDownLatch(1);
+        doAnswer(call -> {
+            inStorage.countDown();
+            if (!resumeStorage.await(15, TimeUnit.SECONDS)) throw new IOException("test storage wait timed out");
+            return call.callRealMethod();
+        }).when(storage).store(eq(event.getId()), any(), eq("jpg"));
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var result = pool.submit(() -> upload(event, token, JPEG));
+            try {
+                assertThat(inStorage.await(5, TimeUnit.SECONDS)).isTrue();
+                UUID pending = jdbc.queryForObject("select id from photos where event_id = ? and status = 'PENDING'",
+                        UUID.class, event.getId());
+                assertThat(pending).isNotNull();
+                mvc.perform(get(path(event) + "/guests/me").header(TOKEN_HEADER, token))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.uploadedCount").value(0))
+                        .andExpect(jsonPath("$.remaining").value(0));
+                upload(event, token, JPEG).andExpect(status().isConflict());
+                mvc.perform(get(path(event) + "/photos")).andExpect(status().isOk())
+                        .andExpect(jsonPath("$.items.length()").value(1));
+                String auth = "Bearer " + jwt.issue(event.getOwner());
+                String base = "/api/events/" + event.getId();
+                mvc.perform(get(base + "/photos").param("includeDeleted", "true").header(HttpHeaders.AUTHORIZATION, auth))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1));
+                mvc.perform(get(base + "/stats").header(HttpHeaders.AUTHORIZATION, auth))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.photoCount").value(1));
+                var bytes = new ByteArrayOutputStream();
+                archive.write(event.getId(), bytes);
+                try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+                    assertThat(zip.getNextEntry()).isNotNull();
+                    assertThat(zip.readAllBytes()).isEqualTo(JPEG);
+                    assertThat(zip.getNextEntry()).isNull();
+                }
+                uploadService.expirePendingUploads();
+                assertThat(photos.existsById(pending)).isTrue();
+                jdbc.update("update photos set created_at = now() - interval '11 minutes' where id = ?", pending);
+                uploadService.expirePendingUploads();
+                assertThat(photos.existsById(pending)).isFalse();
+                mvc.perform(get(path(event) + "/guests/me").header(TOKEN_HEADER, token))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.remaining").value(1));
+            } finally {
+                resumeStorage.countDown();
+            }
+            result.get(5, TimeUnit.SECONDS).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value("photo upload reservation expired; try again"));
+        }
+        verify(storage).delete(contains(event.getId().toString()));
+        upload(event, token, JPEG).andExpect(status().isCreated());
     }
 
     @Test
@@ -237,7 +327,8 @@ class GuestPhotoIntegrationTest {
     void databaseFailureAfterStorageDeletesTheAssetAndLeavesQuotaUnchanged() throws Exception {
         Event event = event(EventStatus.OPEN, 15);
         String token = guest(event);
-        jdbc.execute("alter table photos add constraint phase4a_test_reject check (event_id <> '" + event.getId() + "')");
+        jdbc.execute("alter table photos add constraint phase4a_test_reject check (status <> 'READY' or event_id <> '"
+                + event.getId() + "')");
         try {
             upload(event, token, JPEG).andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.message").value("request failed"));
@@ -285,6 +376,30 @@ class GuestPhotoIntegrationTest {
         if (token != null) request.header(TOKEN_HEADER, token);
         return mvc.perform(request);
     }
+
+    private UploadBatch uploadConcurrently(Event event, List<String> tokens) throws Exception {
+        try (var pool = Executors.newFixedThreadPool(tokens.size())) {
+            var ready = new CountDownLatch(tokens.size());
+            var start = new CountDownLatch(1);
+            var responses = new ArrayList<Future<Integer>>();
+            for (String token : tokens) {
+                responses.add(pool.submit(() -> {
+                    ready.countDown();
+                    if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("start timed out");
+                    return upload(event, token, JPEG).andReturn().getResponse().getStatus();
+                }));
+            }
+            boolean allReady = ready.await(10, TimeUnit.SECONDS);
+            long startNanos = System.nanoTime();
+            start.countDown();
+            assertThat(allReady).isTrue();
+            var codes = new ArrayList<Integer>();
+            for (var response : responses) codes.add(response.get(30, TimeUnit.SECONDS));
+            return new UploadBatch(codes, Duration.ofNanos(System.nanoTime() - startNanos));
+        }
+    }
+
+    private record UploadBatch(List<Integer> codes, Duration elapsed) {}
 
     private HttpResponse<String> realUpload(Event event, String token, int size) throws Exception {
         byte[] bytes = new byte[size];

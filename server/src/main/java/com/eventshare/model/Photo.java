@@ -2,6 +2,8 @@ package com.eventshare.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -32,10 +34,14 @@ public class Photo {
     @JoinColumn(name = "guest_id", nullable = false)
     private Guest guest;
 
-    @Column(name = "storage_id", nullable = false, length = 255)
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private PhotoStatus status = PhotoStatus.READY;
+
+    @Column(name = "storage_id", length = 255)
     private String storageId;
 
-    @Column(nullable = false, length = 2048)
+    @Column(length = 2048)
     private String url;
 
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -43,6 +49,14 @@ public class Photo {
 
     @Column(nullable = false)
     private boolean deleted = false;
+
+    public static Photo reserve(Event event, Guest guest) {
+        var photo = new Photo();
+        photo.event = event;
+        photo.guest = guest;
+        photo.status = PhotoStatus.PENDING;
+        return photo;
+    }
 
     @PrePersist
     void onCreate() {

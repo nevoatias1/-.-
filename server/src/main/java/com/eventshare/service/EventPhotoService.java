@@ -1,5 +1,7 @@
 package com.eventshare.service;
 
+import static com.eventshare.model.PhotoStatus.READY;
+
 import com.eventshare.repository.GuestRepository;
 import com.eventshare.repository.PhotoRepository;
 import com.eventshare.security.CurrentUser;
@@ -33,8 +35,8 @@ public class EventPhotoService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid photo pagination");
         }
         var request = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
-        var result = includeDeleted ? photos.findByEventId(id, request)
-                : photos.findByEventIdAndDeletedFalse(id, request);
+        var result = includeDeleted ? photos.findByEventIdAndStatus(id, READY, request)
+                : photos.findByEventIdAndStatusAndDeletedFalse(id, READY, request);
         return new PhotoPage(result.map(photo -> new PhotoItem(photo.getId(), photo.getUrl(),
                 photo.getGuest().getName(), photo.getCreatedAt(), photo.isDeleted())).getContent(),
                 page, size, result.hasNext());
@@ -44,7 +46,7 @@ public class EventPhotoService {
     public void setDeleted(CurrentUser user, UUID id, UUID photoId, boolean deleted) {
         // Serialize moderation with uploads and event changes, which also lock the event.
         access.lock(user, id);
-        var photo = photos.findByIdAndEventId(photoId, id)
+        var photo = photos.findByIdAndEventIdAndStatus(photoId, id, READY)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "photo not found"));
         photo.setDeleted(deleted);
     }
@@ -52,7 +54,7 @@ public class EventPhotoService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Stats stats(CurrentUser user, UUID id) {
         access.require(user, id);
-        return new Stats(guests.countByEventId(id), photos.countByEventIdAndDeletedFalse(id),
+        return new Stats(guests.countByEventId(id), photos.countByEventIdAndStatusAndDeletedFalse(id, READY),
                 guests.countByEventIdAndEmailIsNotNull(id), guests.countByEventIdAndAlbumSentAtIsNotNull(id));
     }
 

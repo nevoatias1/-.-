@@ -24,13 +24,4 @@ public interface GuestRepository extends JpaRepository<Guest, UUID> {
 
     @Query(value = "select g.* from guests g where g.id = :id for no key update of g", nativeQuery = true)
     Optional<Guest> lockAlbumRecipient(@Param("id") UUID id);
-
-    // Lock only the guest after the caller has locked its event.
-    @Query(value = """
-            select g.* from guests g
-            where g.event_id = :eventId and g.device_token = :deviceToken
-            for no key update of g
-            """, nativeQuery = true)
-    Optional<Guest> findForUpdateByEventIdAndDeviceToken(@Param("eventId") UUID eventId,
-                                                        @Param("deviceToken") String deviceToken);
 }
