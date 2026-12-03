@@ -7,19 +7,6 @@ spring:
   servlet:
     multipart:
       max-file-size: ${PHOTO_MAX_FILE_SIZE:8MB}
-  mail:
-    host: ${SMTP_HOST:}
-    port: ${SMTP_PORT:587}
-    username: ${SMTP_USERNAME:}
-    password: ${SMTP_PASSWORD:}
-    properties:
-      "[mail.smtp.auth]": true
-      "[mail.smtp.starttls.enable]": true
-      "[mail.smtp.starttls.required]": true
-      "[mail.smtp.ssl.checkserveridentity]": true
-      "[mail.smtp.connectiontimeout]": 5000
-      "[mail.smtp.timeout]": 10000
-      "[mail.smtp.writetimeout]": 10000
   datasource:
     url: ${DATABASE_URL}
     username: ${DATABASE_USERNAME}

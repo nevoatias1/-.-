@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.never;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -52,16 +51,18 @@ import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.boot.autoconfigure.mail.MailProperties;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mail.MailSendException;
-import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessagePreparator;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -78,10 +79,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         "app.photo.storage=stub",
         "app.public-url=https://albums.example.test/",
         "app.client-origin=http://localhost:5173",
-        "spring.mail.host=smtp.example.test",
-        "spring.mail.username=sender@example.test",
-        "spring.mail.password=test-only"
+        "SMTP_HOST=smtp.example.test",
+        "SMTP_USERNAME=sender@example.test",
+        "SMTP_PASSWORD=test-only"
 })
+@ExtendWith(OutputCaptureExtension.class)
 class EventPhotoManagementIntegrationTest {
     @Container @ServiceConnection
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17-alpine");
@@ -94,8 +96,7 @@ class EventPhotoManagementIntegrationTest {
     @Autowired JwtService jwt;
     @Autowired @Qualifier("albumExecutor") ThreadPoolTaskExecutor executor;
     @MockitoSpyBean StubPhotoStorageService storage;
-    @MockitoSpyBean MailProperties mailProperties;
-    @MockitoBean JavaMailSender mail;
+    @MockitoSpyBean JavaMailSenderImpl mail;
 
     @Test
     void ownerCanPageDeleteAndRestoreAndPublicGalleryHidesDeleted() throws Exception {
@@ -215,15 +216,15 @@ class EventPhotoManagementIntegrationTest {
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.message").value("event must be closed to send the album"));
         }
         Event closed = event(owner, EventStatus.CLOSED);
-        doReturn("").when(mailProperties).getHost();
+        doReturn("").when(mail).getHost();
         mvc.perform(auth(owner, post(path(closed) + "/send-album")))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.message").value("album email is not configured: set SMTP_HOST, SMTP_USERNAME and SMTP_PASSWORD"));
-        verifyNoInteractions(mail);
+        verify(mail, never()).send(any(MimeMessagePreparator.class));
     }
 
     @Test
-    void albumRunsInBackgroundAndRetriesOnlyUnsentRecipients() throws Exception {
+    void albumRunsInBackgroundAndRetriesOnlyUnsentRecipients(CapturedOutput output) throws Exception {
         User owner = account(Role.HOST);
         Event event = event(owner, EventStatus.CLOSED);
         guest(event, "First", "first@example.test");
@@ -248,7 +249,10 @@ class EventPhotoManagementIntegrationTest {
             }
             boolean retry = attempts.contains(to);
             attempts.add(to);
-            if (to.equals("retry@example.test") && !retry) throw new MailSendException("simulated SMTP failure");
+            if (to.equals("retry@example.test") && !retry) {
+                throw new MailAuthenticationException(new jakarta.mail.AuthenticationFailedException(
+                        "535 simulated SMTP failure for test-only"));
+            }
             delivered.add(message);
             return null;
         }).when(mail).send(any(MimeMessagePreparator.class));
@@ -264,6 +268,7 @@ class EventPhotoManagementIntegrationTest {
             release.countDown();
         }
         awaitIdle();
+        assertThat(output).contains("535 simulated SMTP failure for [redacted]").doesNotContain("for test-only");
         assertThat(attempts).containsExactlyInAnyOrder("first@example.test", "retry@example.test");
         assertThat(guests.countByEventIdAndAlbumSentAtIsNotNull(event.getId())).isEqualTo(2);
 

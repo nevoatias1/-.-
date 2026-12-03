@@ -14,12 +14,12 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.mail.MailProperties;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpStatus;
-import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -32,19 +32,17 @@ public class AlbumEmailService {
     private final Set<UUID> activeEvents = ConcurrentHashMap.newKeySet();
     private final EventAccess access;
     private final GuestRepository guests;
-    private final ObjectProvider<JavaMailSender> sender;
-    private final MailProperties mail;
+    private final JavaMailSenderImpl mailer;
     private final Executor executor;
     private final TransactionTemplate transactions;
     private final String publicAppUrl;
 
-    public AlbumEmailService(EventAccess access, GuestRepository guests, ObjectProvider<JavaMailSender> sender,
-                             MailProperties mail, @Qualifier("albumExecutor") Executor executor,
+    public AlbumEmailService(EventAccess access, GuestRepository guests, JavaMailSenderImpl mailer,
+                             @Qualifier("albumExecutor") Executor executor,
                              PlatformTransactionManager transactions, @Value("${app.public-url}") String publicAppUrl) {
         this.access = access;
         this.guests = guests;
-        this.sender = sender;
-        this.mail = mail;
+        this.mailer = mailer;
         this.executor = executor;
         this.transactions = new TransactionTemplate(transactions);
         this.publicAppUrl = publicAppUrl.strip().replaceFirst("/+$", "");
@@ -55,8 +53,7 @@ public class AlbumEmailService {
         if (event.getStatus() != EventStatus.CLOSED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "event must be closed to send the album");
         }
-        var mailer = sender.getIfAvailable();
-        if (mailer == null || blank(mail.getHost()) || blank(mail.getUsername()) || blank(mail.getPassword())) {
+        if (blank(mailer.getHost()) || blank(mailer.getUsername()) || blank(mailer.getPassword())) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "album email is not configured: set SMTP_HOST, SMTP_USERNAME and SMTP_PASSWORD");
         }
@@ -72,7 +69,7 @@ public class AlbumEmailService {
             if (recipients.isEmpty()) return new Queued(0);
             String link = publicAppUrl + "/e/" + event.getPublicSlug();
             String name = event.getName();
-            executor.execute(() -> sendBatch(eventId, name, link, recipients, mailer));
+            executor.execute(() -> sendBatch(eventId, name, link, recipients));
             submitted = true;
             return new Queued(recipients.size());
         } catch (RejectedExecutionException ex) {
@@ -82,7 +79,7 @@ public class AlbumEmailService {
         }
     }
 
-    private void sendBatch(UUID eventId, String name, String link, List<UUID> recipients, JavaMailSender mailer) {
+    private void sendBatch(UUID eventId, String name, String link, List<UUID> recipients) {
         try {
             for (UUID id : recipients) {
                 try {
@@ -91,7 +88,7 @@ public class AlbumEmailService {
                         if (guest.getAlbumSentAt() != null || blank(guest.getEmail())) return;
                         mailer.send(message -> {
                             var helper = new MimeMessageHelper(message, StandardCharsets.UTF_8.name());
-                            helper.setFrom(mail.getUsername());
+                            helper.setFrom(mailer.getUsername());
                             helper.setTo(guest.getEmail());
                             helper.setSubject("אלבום התמונות של " + name.replace('\r', ' ').replace('\n', ' '));
                             helper.setText("אלבום התמונות של " + name + " מוכן לצפייה:\n" + link);
@@ -99,13 +96,25 @@ public class AlbumEmailService {
                         guest.setAlbumSentAt(Instant.now());
                     }));
                 } catch (RuntimeException ex) {
-                    LOG.warn("Album email failed for guest {} in event {}: {}",
-                            id, eventId, ex.getClass().getSimpleName());
+                    Throwable cause = NestedExceptionUtils.getMostSpecificCause(ex);
+                    if (cause instanceof MailSendException failure && failure.getMessageExceptions().length > 0) {
+                        cause = NestedExceptionUtils.getMostSpecificCause(failure.getMessageExceptions()[0]);
+                    }
+                    LOG.warn("Album email failed for guest {} in event {}: {}: {}",
+                            id, eventId, cause.getClass().getSimpleName(), safeFailureMessage(cause.getMessage()));
                 }
             }
         } finally {
             activeEvents.remove(eventId);
         }
+    }
+
+    private String safeFailureMessage(String message) {
+        if (message == null) return "(no message)";
+        String password = mailer.getPassword();
+        String safe = blank(password) ? message : message.replace(password, "[redacted]");
+        safe = safe.replaceAll("[\\p{Cntrl}\\p{Zl}\\p{Zp}]", " ").strip();
+        return safe.substring(0, Math.min(safe.length(), 500));
     }
 
     private boolean validPublicUrl() {
