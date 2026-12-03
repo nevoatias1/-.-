@@ -21,7 +21,16 @@ public class StubPhotoStorageService implements PhotoStorageService {
 
     @Override
     public StoredPhoto store(UUID eventId, InputStream content, String format) throws IOException {
-        String id = "events/" + eventId + "/" + UUID.randomUUID();
+        return store("events/" + eventId, content, format);
+    }
+
+    @Override
+    public StoredPhoto storeCover(UUID eventId, InputStream content, String format) throws IOException {
+        return store("events/" + eventId + "/cover", content, format);
+    }
+
+    private StoredPhoto store(String folder, InputStream content, String format) throws IOException {
+        String id = folder + "/" + UUID.randomUUID();
         Path target = path(id);
         try {
             Files.copy(content, target);
@@ -56,9 +65,10 @@ public class StubPhotoStorageService implements PhotoStorageService {
 
     private Path path(String storageId) throws IOException {
         String[] parts = storageId.split("/");
-        if (parts.length != 3 || !"events".equals(parts[0])) throw new IOException("invalid stub storage ID");
+        boolean validShape = parts.length == 3 || (parts.length == 4 && "cover".equals(parts[2]));
+        if (!validShape || !"events".equals(parts[0])) throw new IOException("invalid stub storage ID");
         try {
-            return directory.resolve(UUID.fromString(parts[2]).toString());
+            return directory.resolve(UUID.fromString(parts[parts.length - 1]).toString());
         } catch (IllegalArgumentException ex) {
             throw new IOException("invalid stub storage ID", ex);
         }

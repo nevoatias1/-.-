@@ -75,6 +75,17 @@ public class EventController {
     public EventResponse edit(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID id,
                               @RequestBody ObjectNode fields) {
         Event event = access.lock(user, id);
+        JsonNode greeting = fields.remove("greeting");
+        if (greeting != null) {
+            String value = greeting.isNull() ? "" : text(greeting, "greeting").strip();
+            if (value.codePointCount(0, value.length()) > 300) {
+                throw badRequest("greeting must contain at most 300 characters");
+            }
+            if (value.indexOf(0) >= 0) {
+                throw badRequest("greeting must not contain null characters");
+            }
+            event.setGreeting(value.isEmpty() ? null : value);
+        }
         applyFields(event, fields);
         return EventResponse.from(event);
     }
@@ -169,11 +180,11 @@ public class EventController {
 
     public record EventResponse(UUID id, UUID ownerId, String name, LocalDate eventDate, EventStatus status,
                                 int uploadLimitPerGuest, OffsetDateTime opensAt, OffsetDateTime closesAt,
-                                String publicSlug, Instant createdAt) {
+                                String publicSlug, Instant createdAt, String greeting, String coverUrl) {
         static EventResponse from(Event event) {
             return new EventResponse(event.getId(), event.getOwner().getId(), event.getName(), event.getEventDate(),
                     event.getStatus(), event.getUploadLimitPerGuest(), event.getOpensAt(), event.getClosesAt(),
-                    event.getPublicSlug(), event.getCreatedAt());
+                    event.getPublicSlug(), event.getCreatedAt(), event.getGreeting(), event.getCoverUrl());
         }
     }
 }

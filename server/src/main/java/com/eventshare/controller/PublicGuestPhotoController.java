@@ -22,7 +22,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/public/events/{slug}")
@@ -55,12 +54,7 @@ public class PublicGuestPhotoController {
     @ResponseStatus(HttpStatus.CREATED)
     public PhotoUploadService.UploadedPhoto upload(@PathVariable String slug,
             @RequestHeader(name = TOKEN_HEADER, required = false) String token, MultipartHttpServletRequest request) {
-        var files = request.getMultiFileMap();
-        var uploads = files.get("file");
-        if (files.size() != 1 || uploads == null || uploads.size() != 1) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "send exactly one file in the file field");
-        }
-        return photos.upload(slug, token, uploads.getFirst());
+        return photos.upload(slug, token, ImageUploadRequest.singleFile(request));
     }
 
     @GetMapping("/photos")

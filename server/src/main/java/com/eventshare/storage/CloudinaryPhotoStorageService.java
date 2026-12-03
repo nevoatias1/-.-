@@ -42,7 +42,15 @@ public class CloudinaryPhotoStorageService implements PhotoStorageService {
 
     @Override
     public StoredPhoto store(UUID eventId, InputStream content, String format) throws IOException {
-        String folder = "events/" + eventId;
+        return store(eventId, "events/" + eventId, content, format);
+    }
+
+    @Override
+    public StoredPhoto storeCover(UUID eventId, InputStream content, String format) throws IOException {
+        return store(eventId, "events/" + eventId + "/cover", content, format);
+    }
+
+    private StoredPhoto store(UUID eventId, String folder, InputStream content, String format) throws IOException {
         String name = UUID.randomUUID().toString();
         Path staged = null;
         try {

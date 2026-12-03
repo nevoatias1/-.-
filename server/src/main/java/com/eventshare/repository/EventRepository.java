@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 
 public interface EventRepository extends JpaRepository<Event, UUID> {
+    boolean existsByIdAndCoverStorageId(UUID id, String coverStorageId);
+
     boolean existsByPublicSlug(String publicSlug);
     Optional<Event> findByPublicSlug(String publicSlug);
 

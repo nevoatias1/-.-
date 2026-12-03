@@ -107,7 +107,7 @@ public class SecurityConfig {
         }
         var config = new CorsConfiguration();
         config.setAllowedOrigins(List.of(clientOrigin));
-        config.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", GuestService.TOKEN_HEADER));
         config.setExposedHeaders(List.of(HttpHeaders.CONTENT_DISPOSITION));
         var source = new UrlBasedCorsConfigurationSource();

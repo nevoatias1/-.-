@@ -63,6 +63,15 @@ public class Event {
     @Column(name = "closes_at")
     private OffsetDateTime closesAt;
 
+    @Column(columnDefinition = "text")
+    private String greeting;
+
+    @Column(name = "cover_storage_id", length = 255)
+    private String coverStorageId;
+
+    @Column(name = "cover_url", length = 2048)
+    private String coverUrl;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -92,5 +101,13 @@ public class Event {
     public void setOpensAt(OffsetDateTime opensAt) { this.opensAt = opensAt; }
     public OffsetDateTime getClosesAt() { return closesAt; }
     public void setClosesAt(OffsetDateTime closesAt) { this.closesAt = closesAt; }
+    public String getGreeting() { return greeting; }
+    public void setGreeting(String greeting) { this.greeting = greeting; }
+    public String getCoverStorageId() { return coverStorageId; }
+    public String getCoverUrl() { return coverUrl; }
+    public void setCover(String storageId, String url) {
+        this.coverStorageId = storageId;
+        this.coverUrl = url;
+    }
     public Instant getCreatedAt() { return createdAt; }
 }

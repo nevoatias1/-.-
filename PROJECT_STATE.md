@@ -1,4 +1,4 @@
-# Project state — Phase 6B checkpoint (4 December 2026)
+# Project state — Phase 7A server checkpoint (4 December 2026)
 
 ## Current production checkpoint
 
@@ -47,10 +47,10 @@
 | `POST /api/events` | Creates a draft owned by the caller and returns 201. |
 | `GET /api/events` | Lists the caller's events for a host and all events for a super admin, newest first. |
 | `GET /api/events/{id}` | Returns an event the caller can manage. |
-| `PATCH /api/events/{id}` | Edits the name, event date, upload limit, or schedule timestamps. |
+| `PATCH /api/events/{id}` | Edits the name, event date, upload limit, schedule timestamps, or greeting. |
 | `POST /api/events/{id}/open` | Changes draft or closed to open. |
 | `POST /api/events/{id}/close` | Changes open to closed. |
-| `GET /api/public/events/{slug}` | Public lookup in any status. Returns exactly `name`, `eventDate`, `status`, and `uploadLimitPerGuest`. |
+| `GET /api/public/events/{slug}` | Public lookup in any status. Returns exactly `name`, `eventDate`, `status`, `uploadLimitPerGuest`, `greeting`, and `coverUrl`. |
 
 - Management routes require authentication. A host receives 404 for another owner's event. A super admin can manage any event. Management responses include `publicSlug`.
 - Invalid transitions and unsupported input fields return 400. The API accepts integer upload limits from 1 to 50, with a default of 15 on creation.
@@ -207,10 +207,19 @@ All routes under `/api/events/{id}` require an authenticated event owner or supe
 - Verification on 4 December 2026: Maven clean package passed all 47 tests. Flyway applied V1–V3 on local PostgreSQL 18.7 without a version warning. SMTP tests confirmed trimming, STARTTLS settings, and redaction of a simulated 535 error. Diagnostic endpoint tests confirmed SUPER_ADMIN access, HOST 403, and anonymous 401. No live Gmail, Neon, or Render requests were made.
 - Current task verification on 4 December 2026: Maven `clean verify` passed all 57 tests with PostgreSQL 17 and 18 through Testcontainers; the client production build passed.
 
+## Phase 7A event cover and greeting
+
+- Flyway V4 adds nullable `greeting`, `cover_storage_id`, and `cover_url` to events. Existing events start without a greeting or cover.
+- The event owner or a super admin can set `greeting` through PATCH. The API trims surrounding whitespace, accepts up to 300 characters, and clears the value on empty text or explicit null. Omission preserves the current value. The API returns the stored plain text as-is. Clients must render it as text and never interpret it as HTML.
+- `PUT /api/events/{id}/cover` accepts exactly one multipart file named `file` and returns HTTP 200 with `coverUrl`. It shares the guest upload size limit and JPEG, PNG and WebP signature checks. Cover assets use `events/{eventId}/cover`. `DELETE /api/events/{id}/cover` clears the cover and returns 204, including when the cover is already absent. Both routes use the existing ownership rules, including 404 for another host.
+- Cover uploads finish storage before taking the event write lock. Replacement and removal commit the new event state before deleting the previous asset. If provider deletion fails, the server logs the asset ID for reconciliation. Covers have no guest photo rows and do not affect guest quotas, event photo caps, galleries, ZIP exports, or photo stats.
+- Event management and the public slug lookup expose nullable `greeting` and `coverUrl`. The public response contains no event ID, owner information, email, or storage ID.
+- Verification on 4 December 2026: Maven `clean verify` passed all 62 server tests with PostgreSQL 17 and 18 through Testcontainers. Cover lifecycle tests used the local storage stub.
+
 ## Data model
 
 - `users`: UUID primary key; unique email; password hash; `SUPER_ADMIN` or `HOST`; enabled flag; token version; creation timestamp.
-- `events`: UUID primary key; required owner foreign key to `users`; name; local event date; `DRAFT`/`OPEN`/`CLOSED`; unique 192-bit random URL-safe public slug; upload limit default 15; nullable opening/closing timestamps; creation timestamp.
+- `events`: UUID primary key; required owner foreign key to `users`; name; local event date; `DRAFT`/`OPEN`/`CLOSED`; unique 192-bit random URL-safe public slug; upload limit default 15; nullable opening/closing timestamps, greeting, and cover storage ID and URL; creation timestamp.
 - `guests`: UUID primary key; event foreign key; name; nullable email; device token; creation timestamp; nullable album sent timestamp. `(event_id, device_token)` is unique.
 - `photos`: UUID primary key; event and guest foreign keys; PENDING or READY status; storage ID and URL required for READY; creation timestamp; soft-delete flag default false.
 

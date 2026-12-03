@@ -81,7 +81,8 @@ class ProductionHardeningIntegrationTest {
 
     @Test
     void flywayMigratesEmptyDatabaseAndHibernateValidates() {
-        assertThat(flyway.info().applied()).extracting(info -> info.getVersion().getVersion()).containsExactly("1", "2", "3");
+        assertThat(flyway.info().applied()).extracting(info -> info.getVersion().getVersion())
+                .containsExactly("1", "2", "3", "4");
         assertThat(users.findByEmail("owner@example.test").orElseThrow().getTokenVersion()).isZero();
     }
 

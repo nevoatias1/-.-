@@ -7,6 +7,8 @@ import java.util.UUID;
 public interface PhotoStorageService {
     StoredPhoto store(UUID eventId, InputStream content, String format) throws IOException;
 
+    StoredPhoto storeCover(UUID eventId, InputStream content, String format) throws IOException;
+
     InputStream open(String storageId, String url) throws IOException;
 
     void delete(String storageId) throws IOException;
