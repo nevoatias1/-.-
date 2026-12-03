@@ -7,11 +7,15 @@ server:
     whitelabel:
       enabled: false
 spring:
+  web:
+    resources:
+      add-mappings: false
   datasource:
     url: ${DATABASE_URL:}
     username: ${DATABASE_USERNAME:}
     password: ${DATABASE_PASSWORD:}
 app:
-  client-origin: ${CLIENT_ORIGIN:}
+  client-origin: ${CLIENT_ORIGIN:${RENDER_EXTERNAL_URL:}}
+  public-url: ${PUBLIC_APP_URL:${RENDER_EXTERNAL_URL:}}
   photo:
     storage: ${PHOTO_STORAGE:cloudinary}

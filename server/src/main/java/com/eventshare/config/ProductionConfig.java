@@ -39,6 +39,9 @@ public class ProductionConfig {
             }
             requireHttpsOrigin(env.getRequiredProperty("app.client-origin"), "CLIENT_ORIGIN");
             requireHttpsOrigin(env.getRequiredProperty("app.public-url"), "PUBLIC_APP_URL");
+            if (!env.getRequiredProperty("app.client-origin").equals(env.getRequiredProperty("app.public-url"))) {
+                throw new IllegalStateException("CLIENT_ORIGIN and PUBLIC_APP_URL must match in production");
+            }
         };
     }
 

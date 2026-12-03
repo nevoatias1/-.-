@@ -1,4 +1,4 @@
-# Project state — Phase 6A-FIX
+# Project state — Phase 6B
 
 ## Exists now
 
@@ -6,7 +6,7 @@
 - Startup bootstrap creates one `SUPER_ADMIN` from environment variables only when none exists; the stored password is BCrypt-hashed.
 - `PhotoStorageService` with configurable stub and Cloudinary implementations.
 - `client/`: React, Vite, and TypeScript client with Hebrew host, admin, and public guest screens.
-- `compose.yaml` provides local PostgreSQL; `server/Dockerfile` builds and runs the API.
+- `compose.yaml` provides local PostgreSQL. The root `Dockerfile` packages React and the API together for production. `server/Dockerfile` still supports a standalone API build.
 
 ## Authentication and host administration
 
@@ -184,6 +184,15 @@ All routes under `/api/events/{id}` require an authenticated event owner or supe
 - Verification on 2 December 2026: the Maven package build passed all 44 tests with PostgreSQL 17 through Testcontainers. Twenty guests uploading to one event with a 500 ms stub storage delay completed in 797 ms, and storage had no active database transaction. The existing 20-request, 15-slot quota test and the concurrent event cap test passed.
 - Additional checks verified quota recovery after storage failure, READY-only reads during an active reservation, stale reservation cleanup, and deletion of an asset that finishes after expiry. A disposable PostgreSQL upgrade test confirmed V3 converted an existing V2 photo to READY and preserved its ID, URL, storage ID, and deletion flag.
 
+## Phase 6B Render deployment
+
+- The root Dockerfile builds the client with empty Vite base URLs and bundles it inside the Spring Boot JAR. The final Java 21 runtime uses a non-root user, activates the prod profile, and listens on Render's `PORT`.
+- Spring serves the SPA and same-origin API. Browser GET routes such as `/events/1` and `/e/abc` load the index with `Cache-Control: no-store`. Hashed `/assets/` files are public and immutable for one year. Missing assets and API routes do not fall back to the SPA.
+- Production uses the exact canonical HTTPS origin for both `CLIENT_ORIGIN` and `PUBLIC_APP_URL`. Both default to `RENDER_EXTERNAL_URL` on Render and must match when overridden.
+- `render.yaml` declares one web service and checks `/api/health`. [DEPLOY.md](DEPLOY.md) covers the manually created database, environment settings, dashboard steps, and proxy trust. Render deployment is a dashboard step for the operator.
+- Local verification on 3 December 2026: the Docker build succeeded and the image ran as UID 10001 on the supplied port with a fresh PostgreSQL 17 database. Public health, SPA refreshes, login and token authentication, rejection of foreign origins, asset caching and uncached index responses all passed. Missing API and static paths returned 404. The smoke test used the expected HTTPS Origin header at the container's HTTP boundary, matching the TLS-terminating proxy layout.
+- The server regression suite passed all 44 tests with PostgreSQL in Testcontainers.
+
 ## Data model
 
 - `users`: UUID primary key; unique email; password hash; `SUPER_ADMIN` or `HOST`; enabled flag; token version; creation timestamp.
@@ -195,7 +204,7 @@ Indexes cover user role, event owner/status, guest event, and photo event/time a
 
 ## Next step
 
-Confirm the trusted ingress hops on Render before production traffic.
+Create the database and web service using DEPLOY.md. Confirm the trusted ingress hops before production traffic.
 
 ## Verification attempt — 27 November 2026
 

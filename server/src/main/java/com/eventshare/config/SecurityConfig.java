@@ -31,6 +31,8 @@ import org.springframework.security.oauth2.server.resource.web.DefaultBearerToke
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.util.matcher.AndRequestMatcher;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
@@ -45,6 +47,10 @@ public class SecurityConfig {
             new AntPathRequestMatcher("/api/health", "GET"),
             new AntPathRequestMatcher("/api/auth/login", "POST"),
             new AntPathRequestMatcher("/api/public/**"));
+    private static final RequestMatcher SPA_READS = new AndRequestMatcher(
+            new NegatedRequestMatcher(new AntPathRequestMatcher("/api/**")),
+            new OrRequestMatcher(new AntPathRequestMatcher("/**", "GET"),
+                    new AntPathRequestMatcher("/**", "HEAD")));
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwt, UserRepository users,
@@ -52,7 +58,8 @@ public class SecurityConfig {
                                             Environment environment)
             throws Exception {
         var bearerTokens = new DefaultBearerTokenResolver();
-        if (environment.matchesProfiles("prod")) {
+        boolean prod = environment.matchesProfiles("prod");
+        if (prod) {
             http.headers(headers -> headers
                     .contentSecurityPolicy(policy -> policy.policyDirectives("frame-ancestors 'none'"))
                     .referrerPolicy(policy -> policy.policy(ReferrerPolicy.NO_REFERRER)));
@@ -61,18 +68,21 @@ public class SecurityConfig {
                 .addFilter(corsFilter(apiCors, mapper))
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth
-                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(PUBLIC_ROUTES).permitAll()
-                        .requestMatchers("/api/admin/**").hasRole("SUPER_ADMIN")
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(auth -> {
+                    auth.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                            .requestMatchers(PUBLIC_ROUTES).permitAll();
+                    if (prod) auth.requestMatchers(SPA_READS).permitAll();
+                    auth.requestMatchers("/api/admin/**").hasRole("SUPER_ADMIN")
+                            .anyRequest().authenticated();
+                })
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, error) -> unauthorized(response, mapper))
                         .accessDeniedHandler((request, response, error) ->
                                 writeError(response, mapper, 403, "access denied")))
                 .oauth2ResourceServer(resource -> resource
                         .authenticationEntryPoint((request, response, error) -> unauthorized(response, mapper))
-                        .bearerTokenResolver(request -> PUBLIC_ROUTES.matches(request) ? null : bearerTokens.resolve(request))
+                        .bearerTokenResolver(request -> PUBLIC_ROUTES.matches(request) || (prod && SPA_READS.matches(request))
+                                ? null : bearerTokens.resolve(request))
                         .jwt(config -> config.decoder(jwt.decoder()).jwtAuthenticationConverter(token -> {
                             UUID id;
                             try {

@@ -1,0 +1,17 @@
+**
+!client/
+!client/package.json
+!client/package-lock.json
+!client/index.html
+!client/tsconfig*.json
+!client/vite.config.ts
+!client/src/
+!client/src/**
+!client/public/
+!client/public/**
+!server/
+!server/pom.xml
+!server/src/
+!server/src/main/
+!server/src/main/**
+**/.env*

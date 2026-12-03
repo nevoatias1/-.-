@@ -39,3 +39,7 @@ From `server/`, run `mvn test` with Docker running to verify authentication and 
 ## Server container
 
 Build with `docker build -t event-photo-server ./server`. Run it with the variables above, pointing `DATABASE_URL` at a reachable PostgreSQL database. The image listens on port 8080.
+
+## Render deployment
+
+Build the combined client and API image from the repository root with `docker build -t eventshare:local .`. See [DEPLOY.md](DEPLOY.md) for the Render web service, PostgreSQL connection, and production settings.
