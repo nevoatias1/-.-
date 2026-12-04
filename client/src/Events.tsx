@@ -5,14 +5,9 @@ import { api } from './api';
 import type { EventDetails, EventStatus } from './api';
 import { GuestLink } from './GuestLink';
 import { HostPhotos } from './HostPhotos';
-import { ErrorMessage, Loading, useResource } from './ui';
+import { displayEventDate, ErrorMessage, Loading, useResource } from './ui';
 
 const statusLabel: Record<EventStatus, string> = { DRAFT: 'טיוטה', OPEN: 'פתוח', CLOSED: 'סגור' };
-
-function displayDate(value: string) {
-  return new Intl.DateTimeFormat('he-IL', { dateStyle: 'medium', timeZone: 'UTC' })
-    .format(new Date(value + 'T00:00:00Z'));
-}
 
 export function EventsPage() {
   const { data, error } = useResource<EventDetails[]>('/events');
@@ -22,7 +17,7 @@ export function EventsPage() {
       ? <p>אין עדיין אירועים.</p>
       : <ul className="cards">{data.map(event => <li key={event.id}>
         <Link to={`/events/${event.id}`} dir="auto">{event.name}</Link>
-        <p>{displayDate(event.eventDate)} · {statusLabel[event.status]}</p>
+        <p>{displayEventDate(event.eventDate)} · {statusLabel[event.status]}</p>
       </li>)}</ul>}
   </>;
 }
@@ -144,6 +139,6 @@ function EventEditor({ path }: { path: string }) {
       setNotice('השינויים נשמרו.');
     }} />{notice && <p role="status">{notice}</p>}</section>
     <HostPhotos path={path} event={event} />
-    <GuestLink slug={event.publicSlug} eventName={event.name} />
+    <GuestLink slug={event.publicSlug} eventName={event.name} eventId={event.id} />
   </>;
 }

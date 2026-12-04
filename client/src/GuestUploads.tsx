@@ -10,7 +10,7 @@ type Upload = {
 };
 
 type Props = {
-  path: string; token: string; remaining: number; limit: number;
+  path: string; token: string; name: string; remaining: number; limit: number;
   onSuccess: (remaining: number) => void;
   onRejection: (reason: 'token' | 'quota' | 'closed') => void;
   onBatchComplete: () => void;
@@ -28,12 +28,13 @@ function rejection(error: unknown) {
   if (error.status === 409 && error.message === 'event is not open') return 'closed';
 }
 
-export function GuestUploads({ path, token, remaining, limit, onSuccess, onRejection, onBatchComplete }: Props) {
+export function GuestUploads({ path, token, name, remaining, limit, onSuccess, onRejection, onBatchComplete }: Props) {
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const number = useRef(0);
   const active = useRef<AbortController | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
   useEffect(() => () => active.current?.abort(), []);
 
   function update(id: number, change: Partial<Upload>) {
@@ -110,15 +111,18 @@ export function GuestUploads({ path, token, remaining, limit, onSuccess, onRejec
     void run(batch);
   }
 
-  return <section>
+  return <section className="guest-card guest-upload">
+    <p className="guest-salutation">שלום, <bdi>{name}</bdi></p>
     <h2>העלאת תמונות</h2>
-    <p role="status">נותרו {remaining} מתוך {limit} תמונות.</p>
-    <label>בחירת תמונות
-      <input type="file" accept="image/*" multiple disabled={busy || remaining <= 0}
-        onChange={event => { select(event.currentTarget.files); event.currentTarget.value = ''; }} />
-    </label>
+    <p className="guest-counter" role="status">נותרו <strong>{remaining}</strong> מתוך {limit} תמונות</p>
+    <input ref={picker} type="file" accept="image/*" multiple hidden disabled={busy || remaining <= 0}
+      onChange={event => { select(event.currentTarget.files); event.currentTarget.value = ''; }} />
+    <button type="button" className="guest-upload-button" disabled={busy || remaining <= 0}
+      onClick={() => picker.current?.click()}>
+      <span aria-hidden="true">＋</span> בחירת תמונות
+    </button>
     {notice && <p role="status">{notice}</p>}
-    {uploads.length > 0 && <ul className="cards">{uploads.map(item => <li key={item.id}>
+    {uploads.length > 0 && <ul className="cards upload-list">{uploads.map(item => <li key={item.id}>
       <bdi>{item.name}</bdi>
       <p>{stageText[item.stage]}</p>
       {(item.stage === 'uploading' || item.stage === 'done') &&

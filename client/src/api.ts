@@ -8,6 +8,8 @@ export type PublicEvent = {
   eventDate: string;
   status: EventStatus;
   uploadLimitPerGuest: number;
+  greeting: string | null;
+  coverUrl: string | null;
 };
 export type EventDetails = PublicEvent & {
   id: string;

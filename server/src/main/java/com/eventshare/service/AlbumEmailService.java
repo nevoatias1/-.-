@@ -90,8 +90,8 @@ public class AlbumEmailService {
                             var helper = new MimeMessageHelper(message, StandardCharsets.UTF_8.name());
                             helper.setFrom(mailer.getUsername());
                             helper.setTo(guest.getEmail());
-                            helper.setSubject("אלבום התמונות של " + name.replace('\r', ' ').replace('\n', ' '));
-                            helper.setText("אלבום התמונות של " + name + " מוכן לצפייה:\n" + link);
+                            helper.setSubject("אלבום אירועים | אלבום התמונות של " + name.replace('\r', ' ').replace('\n', ' '));
+                            helper.setText("אלבום התמונות של " + name + " מוכן לצפייה:\n" + link + "\n\nאלבום אירועים");
                         });
                         guest.setAlbumSentAt(Instant.now());
                     }));

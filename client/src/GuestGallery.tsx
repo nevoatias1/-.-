@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import type { GalleryPage, GalleryPhoto } from './guestApi';
-import { Loading } from './ui';
 import { PhotoDownload } from './PhotoDownload';
 
 const PAGE_SIZE = 20;
@@ -50,13 +49,21 @@ export function GuestGallery({ path, live, revision }: { path: string; live: boo
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [live, path, requested, revision, retry]);
 
-  return <section aria-label="גלריית תמונות">
+  return <section className="guest-gallery" aria-label="גלריית תמונות">
     <h2>גלריית תמונות</h2>
     {error && <p className="error" role="alert">לא ניתן לטעון את התמונות.{' '}
       <button type="button" disabled={busy} onClick={() => setRetry(value => value + 1)}>ניסיון חוזר</button>
     </p>}
-    {!photos && busy && <Loading />}
-    {photos?.length === 0 && <p>אין עדיין תמונות.</p>}
+    {!photos && busy && <div role="status" aria-label="טוענים תמונות">
+      <div className="guest-grid" aria-hidden="true">
+        {Array.from({ length: 4 }, (_, index) => <div className="gallery-skeleton skeleton" key={index} />)}
+      </div>
+    </div>}
+    {photos?.length === 0 && <div className="guest-card guest-state gallery-empty">
+      <img src="/favicon.svg" width="44" height="44" alt="" />
+      <p>אין עדיין תמונות.</p>
+      {live && <p>התמונות שתעלו יופיעו כאן.</p>}
+    </div>}
     {!!photos?.length && <ul className="guest-grid">{photos.map(photo => <li key={photo.id}>
       <button type="button" aria-label={`תמונה מאת ${photo.guestName}`} onClick={() => setSelected(photo)}>
         <GalleryImage photo={photo} />

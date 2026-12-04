@@ -1,4 +1,4 @@
-# Project state — Phase 7A server checkpoint (4 December 2026)
+# Project state — Phase 7B guest design and branding checkpoint (4 December 2026)
 
 ## Current production checkpoint
 
@@ -216,6 +216,14 @@ All routes under `/api/events/{id}` require an authenticated event owner or supe
 - Event management and the public slug lookup expose nullable `greeting` and `coverUrl`. The public response contains no event ID, owner information, email, or storage ID.
 - Verification on 4 December 2026: Maven `clean verify` passed all 62 server tests with PostgreSQL 17 and 18 through Testcontainers. Cover lifecycle tests used the local storage stub.
 
+## Phase 7B guest design, QR cards, and branding
+
+- The brand is אלבום אירועים. The client uses an ivory, charcoal, and champagne palette with self-hosted Frank Ruhl Libre and Assistant fonts. The page title, favicon, Open Graph metadata, and album email copy use the new brand.
+- The RTL guest page displays the event date, optional cover, and greeting as plain text. A cover that does not load falls back to the bordered cream hero. Registration, upload progress, the remaining photo counter, gallery, and event states use the new design with the existing guest API.
+- The authenticated host workspace links to `/events/:id/print` beside the event QR controls. It uses normal event access and the existing guest URL. The print layout places four 105 × 148 mm cards on A4 with cut guides or one card on A4. The guest QR remains black on white.
+- Login and host pages share the palette and fonts. Full host design polish remains a later step.
+- Verification on 4 December 2026: TypeScript, the client production build, and all 62 server tests passed. Edge at 390 px and 1440 px verified the guest states with fixture data, including the long plain-text greeting, registration, upload, gallery, and viewer. Edge print-to-PDF produced one A4 page in each mode, with the expected card counts, cut guides, and no app controls.
+
 ## Data model
 
 - `users`: UUID primary key; unique email; password hash; `SUPER_ADMIN` or `HOST`; enabled flag; token version; creation timestamp.
@@ -227,7 +235,7 @@ Indexes cover user role, event owner/status, guest event, and photo event/time a
 
 ## Next step
 
-Phase 7 design and polish, then prepare and run the test event. Before the test event and wedding, upgrade the Render web service to a paid instance and raise the guest registration rate limit for shared venue Wi-Fi.
+Finish host design and polish, then prepare and run the test event. Before the test event and wedding, upgrade the Render web service to a paid instance and raise the guest registration rate limit for shared venue Wi-Fi.
 
 ## Verification attempt — 27 November 2026
 

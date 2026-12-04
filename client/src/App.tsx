@@ -5,8 +5,9 @@ import { api, clearToken, getToken, saveToken } from './api';
 import type { User } from './api';
 import { EventPage, EventsPage, NewEventPage } from './Events';
 import { GuestPage } from './GuestPage';
+import { EventPrintPage } from './EventPrintPage';
 import { HostsPage } from './Hosts';
-import { ErrorMessage, Loading, useResource } from './ui';
+import { Brand, ErrorMessage, Loading, useResource } from './ui';
 
 function Login() {
   const navigate = useNavigate();
@@ -33,7 +34,8 @@ function Login() {
   }
 
   if (getToken()) return <Navigate to="/events" replace />;
-  return <main>
+  return <main className="login-page">
+    <Brand />
     <h1>כניסה</h1>
     <form onSubmit={submit}>
       <label>כתובת דוא״ל<input name="email" type="email" autoComplete="username" required /></label>
@@ -54,7 +56,8 @@ function Workspace() {
   }
 
   return <>
-    <header><nav aria-label="ניווט ראשי">
+    <header className="workspace-header"><nav aria-label="ניווט ראשי">
+      <Link className="brand-link" to="/events"><Brand /></Link>
       <NavLink to="/events">אירועים</NavLink>
       {user?.role === 'SUPER_ADMIN' && <NavLink to="/admin/hosts">ניהול מארחים</NavLink>}
       <button type="button" onClick={logout}>יציאה</button>
@@ -76,6 +79,7 @@ export function App() {
       <Route path="/events" element={<EventsPage />} />
       <Route path="/events/new" element={<NewEventPage />} />
       <Route path="/events/:id" element={<EventPage />} />
+      <Route path="/events/:id/print" element={<EventPrintPage />} />
       <Route path="/admin/hosts" element={<HostsPage />} />
     </Route>
     <Route path="*" element={<main><h1>הדף לא נמצא</h1><Link to="/">לדף הבית</Link></main>} />

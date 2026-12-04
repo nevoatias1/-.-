@@ -21,3 +21,12 @@ export function ErrorMessage({ error }: { error: unknown }) {
 export function Loading() {
   return <p role="status">טוען…</p>;
 }
+
+export function Brand() {
+  return <span className="brand"><img src="/favicon.svg" alt="" width="36" height="36" />אלבום אירועים</span>;
+}
+
+export function displayEventDate(value: string) {
+  return new Intl.DateTimeFormat('he-IL', { dateStyle: 'medium', timeZone: 'UTC' })
+    .format(new Date(value + 'T00:00:00Z'));
+}

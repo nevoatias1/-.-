@@ -1,26 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
-import QRCode from 'qrcode';
+import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { guestUrl } from './api';
 import { mobileShareAvailable } from './downloads';
+import { useGuestQr } from './useGuestQr';
 
-export function GuestLink({ slug, eventName }: { slug: string; eventName: string }) {
+export function GuestLink({ slug, eventName, eventId }: { slug: string; eventName: string; eventId: string }) {
   const url = guestUrl(slug);
   const text = `אלבום התמונות של ${eventName}`;
   const whatsappUrl = 'https://wa.me/?text=' + encodeURIComponent(text + '\n' + url);
-  const [png, setPng] = useState('');
-  const [qrError, setQrError] = useState(false);
+  const qr = useGuestQr(url);
   const [notice, setNotice] = useState('');
   const link = useRef<HTMLAnchorElement>(null);
-
-  useEffect(() => {
-    let active = true;
-    QRCode.toDataURL(url, { width: 320 }).then(value => {
-      if (active) setPng(value);
-    }).catch(() => {
-      if (active) setQrError(true);
-    });
-    return () => { active = false; };
-  }, [url]);
 
   async function share() {
     try {
@@ -55,10 +45,11 @@ export function GuestLink({ slug, eventName }: { slug: string; eventName: string
       <a className="button" href={whatsappUrl} target="_blank" rel="noopener noreferrer">שיתוף בוואטסאפ</a>
       {mobileShareAvailable() && <button type="button" onClick={() => void share()}>שיתוף אלבום</button>}
       <button type="button" onClick={() => void copy()}>העתקת קישור</button>
-      {png && <a className="button" href={png} download="event-qr.png">הורדת QR כ־PNG</a>}
+      {qr?.png && <a className="button" href={qr.png} download="event-qr.png">הורדת QR כ־PNG</a>}
+      <Link className="button" to={`/events/${eventId}/print`}>הדפסת כרטיסי QR</Link>
     </div>
     {notice && <p role="status">{notice}</p>}
-    {qrError && <p role="alert">לא הצלחנו ליצור את קוד ה־QR.</p>}
-    {png && <img className="qr" src={png} width={320} height={320} alt="קוד QR לקישור לאורחים" />}
+    {qr?.error && <p role="alert">לא הצלחנו ליצור את קוד ה־QR.</p>}
+    {qr?.png && <img className="qr" src={qr.png} width={320} height={320} alt="קוד QR לקישור לאורחים" />}
   </section>;
 }

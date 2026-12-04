@@ -1,0 +1,58 @@
+.print-controls { display: grid; justify-items: start; gap: .85rem; margin-block-end: 1.25rem; }
+.print-controls h1 { margin: 0; }
+.print-controls fieldset label { display: flex; align-items: center; gap: .3rem; min-height: 44px; cursor: pointer; }
+.print-controls input[type="radio"] { width: 1.1rem; height: 1.1rem; min-height: 0; accent-color: #765327; }
+.qr-sheet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-inline: auto; max-width: 210mm; background: #fff; }
+.qr-sheet[data-count="1"] { grid-template-columns: minmax(0, 1fr); max-width: 105mm; }
+.qr-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  padding: clamp(.6rem, 2vw, 1.25rem);
+  text-align: center;
+  outline: 1px dashed #877c6d;
+  outline-offset: -1px;
+  color: #28221b;
+}
+.qr-card-heading { width: 100%; }
+.qr-card h2 { margin: 0; font-size: clamp(1.2rem, 3.5vw, 2.25rem); -webkit-line-clamp: 3; }
+.qr-card-heading p { margin: .2em 0 0; -webkit-line-clamp: 3; }
+.qr-card-heading :is(h2, p) { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.qr-card-code { display: block; width: min(100%, 15rem); height: auto; background: #fff; }
+.qr-card-instruction { margin: 0; font-weight: 700; }
+.qr-card footer { margin-block-start: .2em; padding-block-start: .45em; width: 100%; border-top: 1px solid #b4996b; }
+.qr-card footer .brand { font-size: .92rem; }
+.qr-card footer img { width: 1.25rem; height: 1.25rem; }
+
+@page event-cards { size: A4 portrait; margin: 0; }
+@media print {
+  html:has(.qr-sheet), body:has(.qr-sheet) { background: #fff; }
+  body:has(.qr-sheet) { page: event-cards; margin: 0; }
+  body:has(.qr-sheet) .workspace-header, .print-controls { display: none; }
+  body:has(.qr-sheet) main { max-width: none; margin: 0; padding: 0; }
+  .qr-sheet, .qr-sheet[data-count="1"] {
+    grid-template-columns: repeat(2, 105mm);
+    grid-auto-rows: 148mm;
+    width: 210mm;
+    max-width: none;
+    margin: 0;
+    position: relative;
+    break-inside: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .qr-sheet[data-count="1"] { grid-template-columns: 105mm; justify-content: center; }
+  .qr-card { padding: 9mm; gap: 2.5mm; outline: none; position: relative; }
+  .qr-card h2 { font-size: 22pt; }
+  .qr-card-heading p { font-size: 11pt; }
+  .qr-card-code { width: 59mm; }
+  .qr-card-instruction { font-size: 12pt; }
+  .qr-card footer { margin-block-start: 2mm; }
+  .qr-sheet[data-count="4"]::before, .qr-sheet[data-count="4"]::after { content: ""; position: absolute; pointer-events: none; z-index: 1; }
+  .qr-sheet[data-count="4"]::before { inset: 0 105mm 0 auto; border-right: .2mm dashed #756b5e; }
+  .qr-sheet[data-count="4"]::after { inset: 148mm 0 0; border-block: .2mm dashed #756b5e; }
+  .qr-sheet[data-count="1"] .qr-card { outline: .2mm dashed #756b5e; outline-offset: -.2mm; }
+}

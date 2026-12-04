@@ -7,17 +7,35 @@ import { GuestGallery } from './GuestGallery';
 import { GuestUploads } from './GuestUploads';
 import { guestPath, guestProfile, guestTokenKey } from './guestApi';
 import type { Guest } from './guestApi';
-import { Loading, useResource } from './ui';
+import { Brand, displayEventDate, Loading, useResource } from './ui';
+import './guest.css';
 
 const NETWORK_ERROR = 'לא הצלחנו להתחבר לשרת. אפשר לנסות שוב.';
 const GUEST_REFRESH_MS = 20_000;
 
 export function GuestPage() {
   const { slug = '' } = useParams();
-  return <GuestEvent key={slug} slug={slug} />;
+  const [attempt, setAttempt] = useState(0);
+  return <div className="guest-site">
+    <header className="guest-header"><Brand /></header>
+    <GuestEvent key={`${slug}:${attempt}`} slug={slug} onRetry={() => setAttempt(value => value + 1)} />
+  </div>;
 }
 
-function GuestEvent({ slug }: { slug: string }) {
+function GuestHero({ event }: { event: PublicEvent }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const cover = event.coverUrl && event.coverUrl !== failedUrl ? event.coverUrl : null;
+  return <section className={`guest-hero${cover ? ' guest-hero-covered' : ''}`}>
+    {cover && <img className="guest-cover" src={cover} alt="" fetchPriority="high" onError={() => setFailedUrl(cover)} />}
+    <div className="guest-hero-copy">
+      <time dateTime={event.eventDate}>{displayEventDate(event.eventDate)}</time>
+      <h1 dir="auto">{event.name}</h1>
+      {event.greeting && <p className="guest-greeting" dir="auto">{event.greeting}</p>}
+    </div>
+  </section>;
+}
+
+function GuestEvent({ slug, onRetry }: { slug: string; onRetry: () => void }) {
   const path = guestPath(slug);
   const { data: event, setData, error } = useResource<PublicEvent>(path, true);
   const [revision, setRevision] = useState(0);
@@ -41,15 +59,26 @@ function GuestEvent({ slug }: { slug: string }) {
     return () => { window.clearInterval(timer); request?.abort(); };
   }, [open, path, setData]);
 
-  if (error instanceof ApiError && error.status === 404) return <main><h1>האירוע לא נמצא</h1></main>;
-  if (error) return <main><p role="alert" className="error">{NETWORK_ERROR}</p></main>;
-  if (!event) return <main><Loading /></main>;
+  if (error instanceof ApiError && error.status === 404) return <main className="guest-main">
+    <section className="guest-card guest-state"><h1>האירוע לא נמצא</h1><p>כדאי לבדוק שקיבלתם את הקישור הנכון.</p></section>
+  </main>;
+  if (error) return <main className="guest-main">
+    <section className="guest-card guest-state">
+      <h1>לא הצלחנו לטעון את האירוע</h1><p role="alert">{NETWORK_ERROR}</p>
+      <button type="button" onClick={onRetry}>ניסיון חוזר</button>
+    </section>
+  </main>;
+  if (!event) return <main className="guest-main"><div className="guest-hero skeleton" aria-hidden="true" /><Loading /></main>;
 
-  return <main>
-    <h1 dir="auto">{event.name}</h1>
-    {event.status === 'DRAFT' && <p>האירוע עדיין לא נפתח.</p>}
-    {event.status === 'CLOSED' && <p>האירוע נסגר.</p>}
-    {notice && <p role="alert" className="error">{notice}</p>}
+  return <main className="guest-main">
+    <GuestHero event={event} />
+    {event.status === 'DRAFT' && <section className="guest-card guest-state">
+      <h2>האירוע עוד לא נפתח</h2><p>כשהאירוע ייפתח, תוכלו להעלות כאן תמונות.</p>
+    </section>}
+    {event.status === 'CLOSED' && <section className="guest-card guest-state">
+      <h2>האלבום של האירוע</h2><p>תודה שחגגתם איתנו ושיתפתם את הרגעים היפים.</p>
+    </section>}
+    {notice && <p role="alert" className="guest-card error">{notice}</p>}
     {open && <GuestSession slug={slug} path={path} limit={event.uploadLimitPerGuest}
       onBatchComplete={() => setRevision(value => value + 1)} onClosed={() => {
         setNotice('האירוע נסגר ולא ניתן להעלות תמונות נוספות.');
@@ -104,18 +133,17 @@ function GuestSession({ slug, path, limit, onBatchComplete, onClosed }: {
   }
 
   return <>
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p className="guest-card" role="status">{notice}</p>}
     {!token ? <Registration path={path} onRegister={value => {
       localStorage.setItem(key, value);
       setNotice('');
       setError('');
       setToken(value);
-    }} /> : !guest ? error ? <>
+    }} /> : !guest ? error ? <section className="guest-card guest-state">
       <p role="alert" className="error">{error}</p>
       <button type="button" onClick={() => { setError(''); setAttempt(value => value + 1); }}>ניסיון חוזר</button>
-    </> : <Loading /> : <>
-      <p>שלום, <bdi>{guest.name}</bdi></p>
-      <GuestUploads path={path} token={token} remaining={guest.remaining} limit={limit}
+    </section> : <Loading /> : <>
+      <GuestUploads path={path} token={token} name={guest.name} remaining={guest.remaining} limit={limit}
         onSuccess={remaining => setGuest(current => current && {
           ...current, remaining: Math.min(current.remaining, remaining),
         })}
@@ -147,8 +175,8 @@ function Registration({ path, onRegister }: { path: string; onRegister: (token: 
       setBusy(false);
     }
   }
-  return <section>
-    <h2>הרשמת אורחים</h2>
+  return <section className="guest-card guest-register">
+    <h2>מצטרפים לאלבום</h2>
     <form onSubmit={register}>
       <fieldset disabled={busy}>
         <label>שם<input name="name" autoComplete="name" maxLength={60} required dir="auto" /></label>
