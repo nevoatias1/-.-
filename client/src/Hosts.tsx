@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Navigate, useOutletContext } from 'react-router-dom';
-import { api } from './api';
+import { api, ApiError } from './api';
 import type { Host, User } from './api';
-import { ErrorMessage, Loading, useResource } from './ui';
+import { Loading, useResource } from './ui';
+import { useToast } from './Toast';
 
 const path = '/admin/hosts';
 
@@ -15,22 +16,29 @@ export function HostsPage() {
 function HostManager() {
   const { data, setData, error } = useResource<Host[]>(path);
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<unknown>();
+  const notify = useToast();
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const fields = new FormData(form);
     setBusy(true);
-    setActionError(undefined);
     try {
+      const password = String(fields.get('password'));
+      if (new TextEncoder().encode(password).length > 72) {
+        notify('הסיסמה ארוכה מדי. בחרו סיסמה קצרה יותר.', 'error');
+        return;
+      }
       const host = await api<Host>(path, {
-        method: 'POST', body: { email: fields.get('email'), password: fields.get('password') },
+        method: 'POST', body: { email: fields.get('email'), password },
       });
       setData(current => [...(current ?? []), host].sort((a, b) => a.email.localeCompare(b.email)));
       form.reset();
+      notify('חשבון המארח נוצר בהצלחה.');
     } catch (reason) {
-      setActionError(reason);
+      notify(reason instanceof ApiError && reason.message === 'email already in use'
+        ? 'כבר קיים חשבון עם כתובת הדוא״ל הזו.'
+        : 'לא הצלחנו ליצור את החשבון. בדקו את הפרטים ונסו שוב.', 'error');
     } finally {
       setBusy(false);
     }
@@ -38,14 +46,14 @@ function HostManager() {
 
   async function toggle(host: Host) {
     setBusy(true);
-    setActionError(undefined);
     try {
       const updated = await api<Host>(`${path}/${host.id}/enabled`, {
         method: 'PATCH', body: { enabled: !host.enabled },
       });
       setData(current => current?.map(item => item.id === updated.id ? updated : item));
-    } catch (reason) {
-      setActionError(reason);
+      notify(updated.enabled ? 'הגישה לחשבון הופעלה.' : 'הגישה לחשבון הושבתה.');
+    } catch {
+      notify('לא הצלחנו לעדכן את החשבון. אפשר לנסות שוב.', 'error');
     } finally {
       setBusy(false);
     }
@@ -53,26 +61,30 @@ function HostManager() {
 
   return <>
     <h1>ניהול מארחים</h1>
-    <ErrorMessage error={error} />
+    {error && <p className="error" role="alert">לא הצלחנו לטעון את חשבונות המארחים. אפשר לרענן ולנסות שוב.</p>}
     {!data && !error && <Loading />}
     {data && <>
-      <section><h2>יצירת מארח</h2>
-        <form onSubmit={create}>
+      <section className="host-panel"><h2>הוספת מארח</h2>
+        <form className="host-form" onSubmit={create}>
           <fieldset disabled={busy}>
             <label>כתובת דוא״ל<input name="email" type="email" maxLength={320} required /></label>
-            <label>סיסמה ראשונית<input name="password" type="password" autoComplete="new-password" minLength={8} required /></label>
-            <button>יצירת מארח</button>
+            <label>סיסמה ראשונית<input name="password" type="password" autoComplete="new-password" minLength={8} required
+              aria-describedby="host-password-help" /></label>
+            <small id="host-password-help">לפחות 8 תווים. המארח ייכנס עם כתובת הדוא״ל והסיסמה שתבחרו.</small>
+            <button>יצירת חשבון מארח</button>
           </fieldset>
         </form>
       </section>
-      <ErrorMessage error={actionError} />
-      <section><h2>מארחים</h2>
+      <section className="host-panel"><h2>חשבונות מארחים</h2>
         {data.length === 0 ? <p>אין עדיין מארחים.</p> : <ul className="cards">{data.map(host => <li key={host.id}>
-          <bdi>{host.email}</bdi>
-          <p>{host.enabled ? 'פעיל' : 'מושבת'}</p>
-          <button type="button" disabled={busy} onClick={() => void toggle(host)}>
-            {host.enabled ? 'השבתה' : 'הפעלה'}
-          </button>
+          <div className="heading">
+            <bdi>{host.email}</bdi>
+            <span className={`status-badge ${host.enabled ? 'status-open' : 'status-closed'}`}>{host.enabled ? 'פעיל' : 'מושבת'}</span>
+            <button className="secondary-button" type="button" disabled={busy} onClick={() => void toggle(host)}
+              aria-label={`${host.enabled ? 'השבתת גישה' : 'הפעלת גישה'} עבור ${host.email}`}>
+              {host.enabled ? 'השבתת גישה' : 'הפעלת גישה'}
+            </button>
+          </div>
         </li>)}</ul>}
       </section>
     </>}

@@ -4,11 +4,28 @@ import { guestUrl } from './api';
 import { mobileShareAvailable } from './downloads';
 import { useGuestQr } from './useGuestQr';
 
-export function GuestLink({ slug, eventName, eventId }: { slug: string; eventName: string; eventId: string }) {
+export function GuestQr({ slug, eventId }: { slug: string; eventId: string }) {
+  const qr = useGuestQr(guestUrl(slug));
+  return <section className="host-panel" id="guest-qr">
+    <h2>סריקה והדפסה</h2>
+    <div className="host-qr-layout">
+      {qr?.png && <img className="qr" src={qr.png} width={320} height={320} alt="קוד סריקה לקישור לאורחים" />}
+      <div>
+        <p>הדפיסו כרטיסים לשולחנות כדי שהאורחים יוכלו לסרוק את הקוד ולהגיע לאלבום.</p>
+        <div className="actions">
+          <Link className="button" to={`/events/${eventId}/print`}>הדפסת כרטיסי QR</Link>
+          {qr?.png && <a className="button secondary-button" href={qr.png} download="event-qr.png">הורדת תמונת הקוד</a>}
+        </div>
+        {qr?.error && <p role="alert" className="error">לא הצלחנו ליצור את קוד הסריקה.</p>}
+      </div>
+    </div>
+  </section>;
+}
+
+export function GuestShare({ slug, eventName }: { slug: string; eventName: string }) {
   const url = guestUrl(slug);
   const text = `אלבום התמונות של ${eventName}`;
   const whatsappUrl = 'https://wa.me/?text=' + encodeURIComponent(text + '\n' + url);
-  const qr = useGuestQr(url);
   const [notice, setNotice] = useState('');
   const link = useRef<HTMLAnchorElement>(null);
 
@@ -38,18 +55,13 @@ export function GuestLink({ slug, eventName, eventId }: { slug: string; eventNam
     }
   }
 
-  return <section>
-    <h2>קישור לאורחים</h2>
-    <p><a ref={link} href={url} dir="ltr">{url}</a></p>
+  return <div className="guest-share">
+    <p className="guest-share-link"><a ref={link} href={url} dir="ltr">{url}</a></p>
     <div className="actions">
       <a className="button" href={whatsappUrl} target="_blank" rel="noopener noreferrer">שיתוף בוואטסאפ</a>
       {mobileShareAvailable() && <button type="button" onClick={() => void share()}>שיתוף אלבום</button>}
-      <button type="button" onClick={() => void copy()}>העתקת קישור</button>
-      {qr?.png && <a className="button" href={qr.png} download="event-qr.png">הורדת QR כ־PNG</a>}
-      <Link className="button" to={`/events/${eventId}/print`}>הדפסת כרטיסי QR</Link>
+      <button type="button" className="secondary-button" onClick={() => void copy()}>העתקת קישור</button>
     </div>
     {notice && <p role="status">{notice}</p>}
-    {qr?.error && <p role="alert">לא הצלחנו ליצור את קוד ה־QR.</p>}
-    {qr?.png && <img className="qr" src={qr.png} width={320} height={320} alt="קוד QR לקישור לאורחים" />}
-  </section>;
+  </div>;
 }

@@ -1,7 +1,8 @@
 const MAX_SIDE = 1920;
 const MAX_BYTES = 1024 * 1024;
 
-export async function compressPhoto(file: File, signal: AbortSignal): Promise<Blob> {
+export async function compressPhoto(file: File, signal: AbortSignal,
+                                    { maxSide = MAX_SIDE, maxBytes = MAX_BYTES } = {}): Promise<Blob> {
   const url = URL.createObjectURL(file);
   const image = new Image();
   try {
@@ -12,7 +13,7 @@ export async function compressPhoto(file: File, signal: AbortSignal): Promise<Bl
     const context = canvas.getContext('2d');
     if (!context) throw new Error('canvas unavailable');
 
-    let scale = Math.min(1, MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
+    let scale = Math.min(1, maxSide / Math.max(image.naturalWidth, image.naturalHeight));
     while (true) {
       signal.throwIfAborted();
       canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
@@ -24,7 +25,7 @@ export async function compressPhoto(file: File, signal: AbortSignal): Promise<Bl
         signal.throwIfAborted();
         const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
         if (!blob || blob.type !== 'image/jpeg') throw new Error('JPEG encoding failed');
-        if (blob.size <= MAX_BYTES) return blob;
+        if (blob.size <= maxBytes) return blob;
       }
       if (canvas.width === 1 && canvas.height === 1) throw new Error('size target unavailable');
       scale *= 0.75;

@@ -1,4 +1,4 @@
-# Project state — Phase 7B guest design and branding checkpoint (4 December 2026)
+# Project state — Phase 7C host experience checkpoint (4 December 2026)
 
 ## Current production checkpoint
 
@@ -6,7 +6,7 @@
 - The Render free plan blocks SMTP ports and spins the service down after 15 minutes idle. Upgrade to a paid Render instance before the test event in early March 2027 and the wedding on 31 March 2027.
 - Render proxy trust is verified through `TRUSTED_PROXY_CIDRS`: the `::1` sidecar, then a `10.x` Render hop, then Cloudflare. `resolvedClientIp` returns the real client IP. The temporary `GET /api/admin/debug/client-ip` diagnostic has been removed.
 - Local development uses Docker PostgreSQL only. Production database credentials exist only in Render and are not stored in the repository or local `.env` files.
-- Next: Phase 7 design and polish, the test event, and pre-wedding preparation. Raise the guest registration rate limit for shared venue Wi-Fi before the event.
+- Next: prepare and run the test event, then finish pre-wedding preparation. Raise the guest registration rate limit for shared venue Wi-Fi before the event.
 
 ## Exists now
 
@@ -224,6 +224,14 @@ All routes under `/api/events/{id}` require an authenticated event owner or supe
 - Login and host pages share the palette and fonts. Full host design polish remains a later step.
 - Verification on 4 December 2026: TypeScript, the client production build, and all 62 server tests passed. Edge at 390 px and 1440 px verified the guest states with fixture data, including the long plain-text greeting, registration, upload, gallery, and viewer. Edge print-to-PDF produced one A4 page in each mode, with the expected card counts, cut guides, and no app controls.
 
+## Phase 7C host experience
+
+- The event page groups details and status, guest customization, QR and printing, photo management, and sharing. Opening, closing, and reopening require confirmation. Each status explains what guests can do.
+- Hosts can save or clear a plain-text greeting and see a live 300-character counter. They can preview a selected cover, upload or replace it, remove it after confirmation, and open the public guest view in a new tab.
+- The cover uses the guest photo compressor with a 2400 px long-side ceiling and a 1.5 MB JPEG limit. The editor uses the existing authenticated cover and event endpoints.
+- Event cards show counts from the event stats endpoint. The empty list links to the creation form, which defaults to 15 photos per guest. Login and host administration use accessible toast feedback and the existing Phase 7B palette and fonts.
+- Verification on 4 December 2026: TypeScript and the production build passed. Edge at 390 px and 1440 px exercised the host workflow against a disposable PostgreSQL database and the existing server JAR. The browser saved a compressed JPEG, displayed it and the greeting in the guest tab, replaced and removed the cover, and checked status actions, moderation, event counts, clipboard, WhatsApp link, ZIP, print navigation, and admin host management. Album email was checked with the local mail sender unconfigured.
+
 ## Data model
 
 - `users`: UUID primary key; unique email; password hash; `SUPER_ADMIN` or `HOST`; enabled flag; token version; creation timestamp.
@@ -235,7 +243,7 @@ Indexes cover user role, event owner/status, guest event, and photo event/time a
 
 ## Next step
 
-Finish host design and polish, then prepare and run the test event. Before the test event and wedding, upgrade the Render web service to a paid instance and raise the guest registration rate limit for shared venue Wi-Fi.
+Prepare and run the test event. Before the test event and wedding, upgrade the Render web service to a paid instance and raise the guest registration rate limit for shared venue Wi-Fi.
 
 ## Verification attempt — 27 November 2026
 

@@ -37,7 +37,7 @@ export function errorMessage(error: unknown) {
 }
 
 type ApiOptions = {
-  method?: 'POST' | 'PATCH' | 'DELETE';
+  method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: object;
   public?: boolean;
   guestToken?: string;
@@ -49,11 +49,12 @@ async function apiResponse(path: string, options: ApiOptions): Promise<Response>
   const token = options.public ? null : getToken();
   if (token) headers.set('Authorization', 'Bearer ' + token);
   if (options.guestToken) headers.set('X-Guest-Token', options.guestToken);
-  if (options.body) headers.set('Content-Type', 'application/json');
+  const { body } = options;
+  if (body && !(body instanceof FormData)) headers.set('Content-Type', 'application/json');
 
   const response = await fetch(apiEndpoint(path), {
     method: options.method,
-    body: options.body && JSON.stringify(options.body),
+    body: body instanceof FormData ? body : body && JSON.stringify(body),
     headers,
     signal: options.signal,
   });

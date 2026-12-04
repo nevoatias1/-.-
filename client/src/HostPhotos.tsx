@@ -1,23 +1,24 @@
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { api, apiBlob, ApiError } from './api';
 import type { EventDetails } from './api';
 import { saveBlob } from './downloads';
 import { GalleryImage } from './GuestGallery';
 import type { GalleryPhoto } from './guestApi';
-import { ErrorMessage, Loading } from './ui';
+import { Loading } from './ui';
 
-type Stats = { guestCount: number; photoCount: number; guestsWithEmail: number; emailsSent: number };
+export type EventStats = { guestCount: number; photoCount: number; guestsWithEmail: number; emailsSent: number };
 type HostPhoto = GalleryPhoto & { deleted: boolean };
 type PhotoPage = { items: HostPhoto[]; hasNext: boolean };
 
-const statLabels: Record<keyof Stats, string> = {
+const statLabels: Record<keyof EventStats, string> = {
   guestCount: 'אורחים', photoCount: 'תמונות', guestsWithEmail: 'אורחים עם דוא״ל', emailsSent: 'הודעות שנשלחו',
 };
-const statKeys = Object.keys(statLabels) as (keyof Stats)[];
+const statKeys = Object.keys(statLabels) as (keyof EventStats)[];
 
-export function HostPhotos({ path, event }: { path: string; event: EventDetails }) {
-  const [stats, setStats] = useState<Stats>();
-  const [statsError, setStatsError] = useState<unknown>();
+export function HostPhotos({ path, event, children }: { path: string; event: EventDetails; children: ReactNode }) {
+  const [stats, setStats] = useState<EventStats>();
+  const [statsError, setStatsError] = useState(false);
   const [revision, setRevision] = useState(0);
   const [trackEmail, setTrackEmail] = useState(false);
   const refresh = () => setRevision(value => value + 1);
@@ -29,10 +30,10 @@ export function HostPhotos({ path, event }: { path: string; event: EventDetails 
       if (pending) return;
       pending = true;
       try {
-        const result = await api<Stats>(path + '/stats', { signal: controller.signal });
-        if (!controller.signal.aborted) { setStats(result); setStatsError(undefined); }
-      } catch (reason) {
-        if (!controller.signal.aborted) setStatsError(reason);
+        const result = await api<EventStats>(path + '/stats', { signal: controller.signal });
+        if (!controller.signal.aborted) { setStats(result); setStatsError(false); }
+      } catch {
+        if (!controller.signal.aborted) setStatsError(true);
       } finally { pending = false; }
     }
     void load();
@@ -40,22 +41,30 @@ export function HostPhotos({ path, event }: { path: string; event: EventDetails 
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [path, revision, trackEmail, event.status]);
 
-  return <section aria-label="ניהול תמונות">
-    <h2>ניהול תמונות</h2>
-    {stats ? <dl className="event-stats">{statKeys.map(key => <div key={key}>
-      <dt>{statLabels[key]}</dt><dd>{stats[key]}</dd>
-    </div>)}</dl> : !statsError && <Loading />}
-    <ErrorMessage error={statsError} />
-    <AlbumActions path={path} event={event} stats={stats} onQueued={count => {
-      if (count > 0) setTrackEmail(true);
-      refresh();
-    }} />
-    <ModerationGrid path={path} onChanged={refresh} />
-  </section>;
+  return <>
+    <section className="host-panel" id="event-photos">
+      <h2>ניהול תמונות</h2>
+      {stats ? <dl className="event-stats">{statKeys.map(key => <div key={key}>
+        <dt>{statLabels[key]}</dt><dd>{stats[key]}</dd>
+      </div>)}</dl> : !statsError && <Loading />}
+      {statsError && <p className="error" role="alert">לא הצלחנו לטעון את נתוני האלבום.{' '}
+        <button type="button" className="secondary-button" onClick={refresh}>ניסיון חוזר</button>
+      </p>}
+      <ModerationGrid path={path} onChanged={refresh} />
+    </section>
+    <section className="host-panel" id="event-share">
+      <h2>שיתוף ושליחה</h2>
+      {children}
+      <AlbumActions path={path} event={event} stats={stats} onQueued={count => {
+        if (count > 0) setTrackEmail(true);
+        refresh();
+      }} />
+    </section>
+  </>;
 }
 
 function AlbumActions({ path, event, stats, onQueued }: {
-  path: string; event: EventDetails; stats?: Stats; onQueued: (count: number) => void;
+  path: string; event: EventDetails; stats?: EventStats; onQueued: (count: number) => void;
 }) {
   const [zipBusy, setZipBusy] = useState(false);
   const [zipError, setZipError] = useState('');
@@ -89,8 +98,8 @@ function AlbumActions({ path, event, stats, onQueued }: {
     } catch (error) {
       setMailError(error instanceof ApiError && error.status === 503
         ? error.message.includes('queue is full') ? 'תור הדוא״ל מלא. אפשר לנסות שוב מאוחר יותר.'
-          : 'שליחת דוא״ל אינה מוגדרת בשרת.'
-        : 'לא הצלחנו להוסיף את שליחת האלבום לתור.');
+          : 'שליחת האלבום בדוא״ל אינה זמינה כרגע.'
+        : 'לא הצלחנו להתחיל את שליחת האלבום. אפשר לנסות שוב.');
     } finally {
       setMailBusy(false);
     }
@@ -98,17 +107,17 @@ function AlbumActions({ path, event, stats, onQueued }: {
 
   return <>
     <div className="actions">
-      <button type="button" disabled={zipBusy} onClick={() => void download()}>
-        {zipBusy ? 'מוריד את קובץ ה־ZIP…' : 'הורדת כל התמונות (ZIP)'}
+      <button type="button" className="secondary-button" disabled={zipBusy} onClick={() => void download()}>
+        {zipBusy ? 'מכינים את התמונות להורדה…' : 'הורדת כל התמונות (ZIP)'}
       </button>
-      <button type="button" disabled={event.status !== 'CLOSED' || !stats || mailBusy} onClick={() => void mail()}>
-        {mailBusy ? 'מוסיף לתור…' : 'שליחת האלבום בדוא״ל'}
+      <button type="button" className="secondary-button" disabled={event.status !== 'CLOSED' || !stats || mailBusy} onClick={() => void mail()}>
+        {mailBusy ? 'מכינים את השליחה…' : 'שליחת האלבום בדוא״ל'}
       </button>
     </div>
     {event.status !== 'CLOSED' && <p>אפשר לשלוח את האלבום לאחר סגירת האירוע.</p>}
     {zipError && <p className="error" role="alert">{zipError}</p>}
     {mailError && <p className="error" role="alert">{mailError}</p>}
-    {queued !== undefined && <p role="status">נוספו לתור {queued} הודעות.</p>}
+    {queued !== undefined && <p role="status">{queued ? `האלבום יישלח בדוא״ל ל־${queued} אורחים.` : 'אין אורחים שממתינים לקבלת האלבום.'}</p>}
   </>;
 }
 
@@ -157,9 +166,8 @@ function ModerationGrid({ path, onChanged }: { path: string; onChanged: () => vo
   }
 
   return <>
-    <h3>תמונות באירוע</h3>
     <label className="deleted-toggle"><input type="checkbox" checked={includeDeleted} disabled={mutating}
-      onChange={e => { setBusy(true); setIncludeDeleted(e.target.checked); setPage(0); }} /> הצגת תמונות שנמחקו</label>
+      onChange={e => { setBusy(true); setIncludeDeleted(e.target.checked); setPage(0); }} /> הצגת תמונות שהוסרו מהגלריה</label>
     {notice && <p role="status">{notice}</p>}
     {actionError && <p role="alert" className="error">{actionError}</p>}
     {busy ? <Loading /> : loadError ? <p role="alert">לא הצלחנו לטעון את התמונות.{' '}
@@ -167,9 +175,9 @@ function ModerationGrid({ path, onChanged }: { path: string; onChanged: () => vo
     </p> : data?.items.length ? <ul className="guest-grid moderation-grid">{data.items.map(photo => <li key={photo.id}>
       <div className="moderation-image"><GalleryImage photo={photo} /></div>
       <bdi>{photo.guestName}</bdi>
-      {photo.deleted && <p>נמחקה</p>}
+      {photo.deleted && <p>הוסרה מהגלריה</p>}
       <button type="button" disabled={mutating} onClick={() => void moderate(photo)}>
-        {photo.deleted ? 'שחזור תמונה' : 'מחיקת תמונה'}
+        {photo.deleted ? 'שחזור תמונה' : 'הסרה מהגלריה'}
       </button>
     </li>)}</ul> : <p>אין תמונות להצגה.</p>}
     {!busy && !loadError && (page > 0 || data?.hasNext) && <div className="actions">

@@ -9,6 +9,7 @@ import '@fontsource/assistant/latin-400.css';
 import '@fontsource/frank-ruhl-libre/hebrew-500.css';
 import '@fontsource/frank-ruhl-libre/latin-500.css';
 import './styles.css';
+import './host.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode><BrowserRouter><App /></BrowserRouter></StrictMode>,
