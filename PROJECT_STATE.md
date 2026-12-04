@@ -3,10 +3,12 @@
 ## Current production checkpoint
 
 - Production runs as a Docker web service on Render (free plan for now), with Neon PostgreSQL 18 in `eu-central-1`, Cloudinary photo storage, and Gmail SMTP for album email.
+- The production domain is `https://eventgallery.co.il`; `www.eventgallery.co.il` redirects to it. DNS is managed in Cloudflare with `@` and `www` CNAME records targeting `eventshare-rmw3.onrender.com`, set to DNS only (not proxied). The domain is registered through `internic.co.il`.
+- Render's `CLIENT_ORIGIN` and `PUBLIC_APP_URL` are both set to `https://eventgallery.co.il`.
 - The Render free plan blocks SMTP ports and spins the service down after 15 minutes idle. Upgrade to a paid Render instance before the test event in early March 2027 and the wedding on 31 March 2027.
 - Render proxy trust is verified through `TRUSTED_PROXY_CIDRS`: the `::1` sidecar, then a `10.x` Render hop, then Cloudflare. `resolvedClientIp` returns the real client IP. The temporary `GET /api/admin/debug/client-ip` diagnostic has been removed.
 - Local development uses Docker PostgreSQL only. Production database credentials exist only in Render and are not stored in the repository or local `.env` files.
-- Next: prepare and run the test event, then finish pre-wedding preparation. Raise the guest registration rate limit for shared venue Wi-Fi before the event.
+- Feature freeze is in effect until the wedding on 31 March 2027: make fixes only. Remaining operational preparation includes the test event, pre-wedding preparation, upgrading Render, and raising the guest registration rate limit for shared venue Wi-Fi.
 
 ## Exists now
 
@@ -243,7 +245,7 @@ Indexes cover user role, event owner/status, guest event, and photo event/time a
 
 ## Next step
 
-Prepare and run the test event. Before the test event and wedding, upgrade the Render web service to a paid instance and raise the guest registration rate limit for shared venue Wi-Fi.
+Feature freeze until 31 March 2027: fixes only. Prepare and run the test event, complete pre-wedding preparation, upgrade the Render web service to a paid instance, and raise the guest registration rate limit for shared venue Wi-Fi.
 
 ## Verification attempt — 27 November 2026
 
